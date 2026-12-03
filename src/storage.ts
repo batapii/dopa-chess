@@ -13,7 +13,15 @@ export interface SaveData {
   se: boolean;
   bgm: boolean;
   auto: boolean;
+  /** チェスのレーティング（勝てば上がり、負ければ下がる） */
+  rating: number;
+  /** 自分の番になってから指すまでの最速記録（ミリ秒）。0 は記録なし */
+  fastest: number;
+  /** 盤と駒の見た目 */
+  skin: SkinId;
 }
+
+export type SkinId = 'classic' | 'marble' | 'neon' | 'gold';
 
 const KEY = 'dopadopa-chess-v1';
 
@@ -28,6 +36,9 @@ export const defaults = (): SaveData => ({
   se: true,
   bgm: true,
   auto: false,
+  rating: 1000,
+  fastest: 0,
+  skin: 'classic',
 });
 
 export function load(): SaveData {

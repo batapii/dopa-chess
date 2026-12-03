@@ -9,7 +9,7 @@ type Particle =
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const nav = navigator as Navigator & { deviceMemory?: number };
 /** 低スペック端末では粒の数と解像度を落とす */
-const low = (navigator.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
+export const low = (navigator.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
 
 let cv: HTMLCanvasElement;
 let cx: CanvasRenderingContext2D;
