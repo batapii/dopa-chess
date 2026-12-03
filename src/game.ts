@@ -73,6 +73,7 @@ export class Game {
     ui.setMsg('');
     this.white = Math.random() < (this.s.trueMode ? WHITE_RATE_TRUE : WHITE_RATE);
     ui.showFists((h) => this.choose(h));
+    ui.revealBoard();
     play('draw');
     ui.setNote('相手がポーンを握りました。<b>白</b>が入っている手を当てよう。');
     if (this.s.auto) this.autoStep();

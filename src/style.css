@@ -46,7 +46,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;pa
 .stat strong{font:400 clamp(26px,5vw,40px)/1.1 "Dela Gothic One",sans-serif;font-variant-numeric:tabular-nums}
 .stat.now strong{color:var(--gold)}
 .stat.rec{animation:pop .5s}@keyframes pop{50%{transform:scale(1.12)}}
-.rev{font-size:13px;color:var(--gold);min-height:1.2em;display:block}
+.rev{font-size:13px;color:var(--gold);display:block;margin-top:-6px}
+.rev:empty{display:none}
 .msg{font:400 clamp(20px,4vw,30px)/1.15 "Dela Gothic One",sans-serif;min-height:1.2em;color:var(--pink);text-wrap:balance}
 .note{min-height:3em;background:#1e1712;border-left:0;border-radius:10px;padding:10px 12px;font-variant-numeric:tabular-nums;color:var(--mut);font-size:15px}
 .note b{color:var(--ink)}
@@ -75,5 +76,5 @@ dialog p{color:var(--mut);margin:0 0 16px}
 .banner.go{animation:bn 1.4s ease-out}
 @keyframes bn{15%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}80%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-60%) scale(1)}}
 .foot{color:var(--mut);font-size:13px;text-align:center;padding:0 16px 28px}
-@media(max-width:600px){.stage{grid-template-columns:minmax(0,1fr);justify-items:center}.side{width:100%}}
+@media(max-width:600px){.stage{grid-template-columns:minmax(0,1fr);justify-items:center;gap:16px;padding-top:4px}.side{width:100%;gap:10px}.side .btns{order:-1}.side .stats{order:-2}.side .rev{order:-3}.msg{min-height:0;text-align:center}.msg:empty{display:none}.note{min-height:0}.stat{padding:6px}header{padding-top:12px}.sub{font-size:13px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

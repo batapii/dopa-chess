@@ -101,8 +101,16 @@ export function setNote(html: string): void {
 }
 
 export function setMsg(text: string): void {
-  if (text) dom.msg.textContent = text;
-  else dom.msg.innerHTML = '&nbsp;';
+  dom.msg.textContent = text;
+}
+
+/** 盤が画面からはみ出していたら見える位置までスクロールする（主にスマホ） */
+export function revealBoard(): void {
+  const r = dom.board.getBoundingClientRect();
+  if (r.top < 0 || r.bottom > innerHeight) {
+    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    dom.board.scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
+  }
 }
 
 export function showButton(which: 'start' | 'next' | 'revenge' | null): void {
