@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>ドパドパチェス</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<header>
+  <div><h1>ドパドパ<b>チェス</b></h1><p class="sub">1列×2段。キング対キング。先に動いた方が勝つ、世界一短いチェス。</p></div>
+  <label class="tg" style="gap:12px"><span>サウンド</span><input type="checkbox" id="snd"><i></i></label>
+</header>
+
+<main class="stage">
+  <div class="boardWrap">
+    <div class="ranks"><span id="rTop">2</span><span id="rBot">1</span></div>
+    <div class="board" id="board">
+      <button class="sq light" id="sqTop" aria-label="上のマス"><span class="pc b" id="pTop">♚</span></button>
+      <button class="sq dark" id="sqBot" aria-label="自分のマス"><span class="pc w" id="pBot">♚</span></button>
+      <div class="overlay on" id="ov"></div>
+    </div>
+  </div>
+  <section class="side" aria-live="polite">
+    <div class="stats">
+      <div class="stat now" id="stNow"><span>連勝</span><strong id="vNow">0</strong></div>
+      <div class="stat" id="stBest"><span>最高</span><strong id="vBest">0</strong></div>
+      <div class="stat"><span>通算</span><strong id="vTot" style="font-size:clamp(18px,3.4vw,26px)">0-0</strong></div>
+    </div>
+    <span class="rev" id="rev"></span>
+    <div class="msg" id="msg">&nbsp;</div>
+    <div class="note" id="note">「対局開始」を押すと、相手がポーンを握ります。<b>白</b>を引けば先手、つまり勝ち。</div>
+    <div class="btns">
+      <button class="b" id="btnStart">対局開始</button>
+      <button class="b" id="btnNext" hidden>次の対局へ</button>
+      <button class="b" id="btnRev" hidden>リベンジする</button>
+      <a class="b ghost" id="share" target="_blank" rel="noopener">ポストする</a>
+    </div>
+  </section>
+</main>
+
+<section class="menu">
+  <details>
+    <summary>あそびかた・設定</summary>
+    <div class="grid2">
+      <div>
+        <h3>あそびかた</h3>
+        <ol>
+          <li>相手が白と黒のポーンを左右の手に隠します。どちらかの手を選んでください。</li>
+          <li>白なら先手。自分のキングをタップ → 光ったマスをタップで相手のキングを取って勝ち。</li>
+          <li>黒なら後手。相手が先に取りに来ます。連勝を伸ばし続けよう。</li>
+        </ol>
+        <p style="margin-top:8px">PC：Space で開始、↑ で前進、Esc で選択解除。</p>
+      </div>
+      <div>
+        <label class="tg"><span>効果音</span><input type="checkbox" id="se"><i></i></label>
+        <label class="tg"><span>BGM</span><input type="checkbox" id="bgm"><i></i></label>
+        <label class="tg"><span>オートドパ（全自動で対局）</span><input type="checkbox" id="auto"><i></i></label>
+        <label class="tg"><span>超ドパモード（10連勝で解放）</span><input type="checkbox" id="tru" disabled><i></i></label>
+        <div class="btns" style="margin-top:10px"><button class="b ghost" id="btnReset">すべてリセット</button></div>
+      </div>
+    </div>
+  </details>
+</section>
+<p class="foot">5連勝でFEVER。10連勝で「超ドパモード」解放：白を引く確率96.5%、1連勝につき1回だけ負けが帳消し、待ち時間が2.5倍速。記録はこのブラウザにだけ保存されます。</p>
+
+<dialog id="dlgTrue"><h2>超ドパモード解放</h2><p>10連勝おめでとう。白を引く確率が96.5%に、1回だけの復活つき、テンポも2.5倍速になります。オンにしますか？</p><div class="btns"><button class="b" id="tYes">オンにする</button><button class="b ghost" id="tNo">今はやめておく</button></div></dialog>
+<dialog id="dlgReset"><h2>すべてリセット</h2><p>連勝・通算成績・設定・超ドパモードの解放状態を消します。</p><div class="btns"><button class="b" id="rYes">リセットする</button><button class="b ghost" id="rNo">やめる</button></div></dialog>
+<canvas id="fx"></canvas>
+<div class="banner" id="banner"></div><script type="module" src="/src/main.ts"></script>
+</body>
+</html>
