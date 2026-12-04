@@ -334,7 +334,7 @@ dialog p { color: var(--mut); margin: 0 0 14px; font-size: 15px; }
 .banner.show { animation: banner 1.6s ease-out; }
 .banner.rook { color: var(--red); text-shadow: 0 4px 0 #1a1206, 0 0 24px #ff3b2e, 0 0 60px #ffd23f; font-size: clamp(36px, 11vw, 96px); }
 @keyframes banner { 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.12) rotate(-3deg); } 80% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-3deg); } 100% { opacity: 0; transform: translate(-50%, -60%) scale(1); } }
-body.shake { animation: screen .45s; }
+.hall.shake { animation: screen .45s; }
 @keyframes screen { 20% { transform: translate(-6px, 3px); } 40% { transform: translate(5px, -4px); } 60% { transform: translate(-4px, 2px); } 80% { transform: translate(3px, -1px); } }
 
 /* スキン：大理石 */
@@ -478,3 +478,90 @@ body[data-piece="gold"] .pc.b, body[data-piece="gold"] .fist.b .pawn { fill: url
 body[data-piece="rainbow"] .pc.w, body[data-piece="rainbow"] .fist.w .pawn { fill: url(#gwRb); stroke: #3a1a4a; }
 body[data-piece="rainbow"] .pc.b, body[data-piece="rainbow"] .fist.b .pawn { fill: url(#gbRb); stroke: #000; }
 body[data-piece]:not([data-piece="classic"]) .pc { filter: none; }
+
+/* ---------- 映画っぽい決め演出（カメラ・記号メダル・大きな評価の文字・集中線・フラッシュ） ----------
+   どれも transform と opacity だけを動かす（スマホで軽い）。 */
+.boardWrap { position: relative; perspective: 900px; }
+.board { z-index: 1; will-change: transform; transition: transform .45s cubic-bezier(.3, 0, .2, 1); transform-origin: 50% 60%; }
+/* カメラが盤に寄って、少し傾く。focus で寄る側のマスを決める */
+.board.cam { transition: transform .26s cubic-bezier(.2, .8, .3, 1.15); }
+.board.cam.fOpp { transform: rotateX(20deg) scale(1.12) translateX(-7%); transform-origin: 75% 60%; }
+.board.cam.fMe { transform: rotateX(20deg) scale(1.12) translateX(7%); transform-origin: 25% 60%; }
+
+/* 決まった瞬間の集中線（盤の後ろ） */
+.impact {
+  position: absolute; left: 50%; top: 50%; width: calc(var(--cell) * 4.4); aspect-ratio: 1; z-index: 0; pointer-events: none;
+  background: repeating-conic-gradient(from 3deg, #fff0 0 7deg, #fff6 7deg 8deg, #fff0 8deg 15deg);
+  -webkit-mask: radial-gradient(circle, transparent 22%, #000 40%, transparent 70%); mask: radial-gradient(circle, transparent 22%, #000 40%, transparent 70%);
+  transform: translate(-50%, -50%) scale(.5); opacity: 0;
+}
+.impact.go { animation: impact .55s ease-out; }
+.impact.red { background: repeating-conic-gradient(from 3deg, #ff3b2e00 0 7deg, #ff6a5a88 7deg 8deg, #ff3b2e00 8deg 15deg); }
+@keyframes impact { 15% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.25) rotate(8deg); } }
+
+/* 画面全体のフラッシュ */
+.flash { position: fixed; inset: 0; z-index: 7; pointer-events: none; background: #fff; opacity: 0; }
+.flash.go { animation: flash .32s ease-out; }
+.flash.red { background: #ff3b2e; }
+@keyframes flash { 10% { opacity: .55; } 100% { opacity: 0; } }
+
+/* 指したマスの色 */
+.sq.hl-brilliant { box-shadow: inset 0 0 0 999px #1fd1b44d; }
+.sq.hl-great { box-shadow: inset 0 0 0 999px #5b8bf54d; }
+.sq.hl-best { box-shadow: inset 0 0 0 999px #8bd14a4d; }
+.sq.hl-mate { box-shadow: inset 0 0 0 999px #e23b2e66; }
+.sq.hl-blunder { box-shadow: inset 0 0 0 999px #ff8a1a55; }
+
+/* 記号メダル（マスの右上に真鍮の縁の丸い札がポンと出る） */
+.mark {
+  position: absolute; right: -9%; top: -9%; z-index: 3; pointer-events: none;
+  width: calc(var(--cell) * .3); aspect-ratio: 1; border-radius: 50%;
+  display: grid; place-items: center; color: #fff;
+  font: 400 calc(var(--cell) * .14)/1 "Dela Gothic One", sans-serif; letter-spacing: -.04em;
+  border: max(2px, calc(var(--cell) * .022)) solid #f2d58a;
+  box-shadow: 0 0 0 max(1px, calc(var(--cell) * .01)) #1a1206, 0 4px 0 #1a1206, 0 0 calc(var(--cell) * .14) var(--mc, #fff);
+  background: radial-gradient(circle at 35% 30%, #ffffff66, transparent 45%), var(--mc, #555);
+  transform: scale(0) rotate(-40deg); opacity: 0;
+}
+.mark.show { animation: mark .42s cubic-bezier(.2, 1.6, .4, 1) forwards; }
+@keyframes mark { 0% { transform: scale(0) rotate(-40deg); opacity: 1; } 100% { transform: scale(1) rotate(-8deg); opacity: 1; } }
+.mark.brilliant { --mc: #12b39b; } .mark.great { --mc: #4a78e0; } .mark.best { --mc: #6aa83a; }
+.mark.mate { --mc: #d42a1e; } .mark.blunder { --mc: #e8730c; } .mark.promo { --mc: #c99a10; } .mark.win { --mc: #6aa83a; }
+
+/* 大きな評価の文字（BRILLIANT → CHECKMATE） */
+.label {
+  position: absolute; left: 50%; top: 62%; z-index: 5; pointer-events: none; white-space: nowrap;
+  font: 400 clamp(20px, calc(var(--cell) * .19), 50px)/1 "Dela Gothic One", sans-serif; letter-spacing: .02em;
+  color: var(--lc, #fff); -webkit-text-stroke: max(2px, calc(var(--cell) * .018)) #0b0806; paint-order: stroke fill;
+  text-shadow: 0 4px 0 #0b0806, 0 0 18px var(--lc, #fff), 0 0 46px var(--lc, #fff);
+  transform: translate(-50%, -50%) skewX(-8deg) scale(.4); opacity: 0;
+}
+.label.show { animation: label .95s cubic-bezier(.2, 1.5, .4, 1) forwards; }
+.label.brilliant { --lc: #3ff0d2; } .label.great { --lc: #8fb2ff; } .label.best { --lc: #a8ee6a; }
+.label.mate { --lc: #ff5a4a; } .label.blunder { --lc: #ffa040; } .label.promo { --lc: #ffd23f; } .label.win { --lc: #f2d58a; }
+@keyframes label {
+  0% { opacity: 0; transform: translate(-50%, -50%) skewX(-8deg) scale(.4); }
+  18% { opacity: 1; transform: translate(-50%, -50%) skewX(-8deg) scale(1.12); }
+  30%, 78% { opacity: 1; transform: translate(-50%, -50%) skewX(-8deg) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -62%) skewX(-8deg) scale(1.04); }
+}
+
+/* 盤の上の見出し（CHECKMATE IN 1 MOVE） */
+.caption {
+  position: absolute; left: 50%; top: 9%; z-index: 4; pointer-events: none; white-space: nowrap;
+  font: italic 400 clamp(13px, calc(var(--cell) * .1), 22px)/1.15 "Dela Gothic One", sans-serif; text-align: center;
+  color: #fff; -webkit-text-stroke: 1px #0b0806; paint-order: stroke fill; text-shadow: 0 2px 0 #0b0806, 0 0 14px #3ff0d2aa;
+  transform: translate(-50%, -30%); opacity: 0; transition: opacity .2s, transform .3s cubic-bezier(.2, 1.4, .4, 1);
+}
+.caption small { display: block; font-size: .7em; color: #ffd23f; text-shadow: 0 2px 0 #0b0806, 0 0 10px #ffd23f88; }
+.caption.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* カメラで寄った盤や集中線が画面の外へはみ出して、スマホの表示が縮まないようにする（対局台の枠で切る） */
+html { overflow-x: clip; }
+.table { overflow: clip; }
+.impact { width: min(calc(var(--cell) * 4.4), 100vw); }
+body, .boardWrap { overflow-x: clip; }
+@media (max-width: 520px) {
+  .board.cam.fOpp { transform: rotateX(18deg) scale(1.07) translateX(-4%); }
+  .board.cam.fMe { transform: rotateX(18deg) scale(1.07) translateX(4%); }
+}

@@ -318,6 +318,77 @@ export function setBoard(): void {
   dom.sqMe.setAttribute('aria-label', '自分の白キング');
   dom.sqOpp.setAttribute('aria-label', '相手の黒キング');
   dom.board.classList.remove('win', 'cup');
+  clearCinema();
+}
+
+/* ---------- 映画っぽい決め演出 ---------- */
+/** 評価：速さで決まる（BRILLIANT / GREAT / BEST）。ほかはイベントや結果 */
+export type Grade = 'brilliant' | 'great' | 'best' | 'mate' | 'blunder' | 'promo' | 'win';
+type Side = 'me' | 'opp';
+const sqOf = (s: Side): HTMLElement => (s === 'me' ? dom.sqMe : dom.sqOpp);
+const GRADE_CLASSES = ['brilliant', 'great', 'best', 'mate', 'blunder', 'promo', 'win'];
+
+/** カメラを盤に寄せる（focus のマス側へ）。null で元に戻す */
+export function camera(focus: Side | null): void {
+  if (reduced) return;
+  dom.board.classList.toggle('cam', focus !== null);
+  dom.board.classList.toggle('fOpp', focus === 'opp');
+  dom.board.classList.toggle('fMe', focus === 'me');
+}
+
+/** 決まった瞬間：集中線・フラッシュ・揺れ */
+export function impact(red = false): void {
+  if (reduced) return;
+  el('impact').classList.toggle('red', red);
+  el('flash').classList.toggle('red', red);
+  restartAnim(el('impact'), 'go');
+  restartAnim(el('flash'), 'go');
+  restartAnim(document.querySelector<HTMLElement>('.hall')!, 'shake');
+}
+
+/** マスの右上に記号メダルを出し、マスに色を付ける */
+export function mark(side: Side, grade: Grade, symbol: string): void {
+  const m = el(side === 'me' ? 'markMe' : 'markOpp');
+  m.textContent = symbol;
+  m.classList.remove(...GRADE_CLASSES);
+  m.classList.add(grade);
+  restartAnim(m, 'show');
+  const sq = sqOf(side);
+  sq.classList.remove(...GRADE_CLASSES.map((g) => `hl-${g}`));
+  sq.classList.add(`hl-${grade}`);
+}
+
+/** 盤の上に大きな評価の文字を出す */
+export function label(text: string, grade: Grade): void {
+  const l = el('label');
+  l.textContent = text;
+  l.classList.remove(...GRADE_CLASSES);
+  l.classList.add(grade);
+  restartAnim(l, 'show');
+}
+
+/** 盤の上の見出し。null で消す */
+export function caption(main: string | null, sub = ''): void {
+  const c = el('caption');
+  if (main === null) {
+    c.classList.remove('show');
+    return;
+  }
+  c.textContent = main;
+  if (sub) {
+    const s = document.createElement('small');
+    s.textContent = sub;
+    c.append(s);
+  }
+  c.classList.add('show');
+}
+
+/** 決め演出をすべて片付ける（次の対局の前） */
+export function clearCinema(): void {
+  camera(null);
+  caption(null);
+  for (const id of ['markMe', 'markOpp', 'label']) el(id).classList.remove('show', ...GRADE_CLASSES);
+  for (const sq of [dom.sqMe, dom.sqOpp]) sq.classList.remove(...GRADE_CLASSES.map((g) => `hl-${g}`));
 }
 
 /** 盤の下の2行。main は <b> を含むことがある（固定の文言と数値だけを渡す）。 */
@@ -410,7 +481,7 @@ export function animateRookSac(onLanded: () => void, onTaken: () => void, done: 
   restartAnim(r, 'in');
   setTimeout(() => {
     onLanded();
-    restartAnim(document.body, 'shake');
+    restartAnim(document.querySelector<HTMLElement>('.hall')!, 'shake');
     setTimeout(() => {
       // 相手のキングがルークに食いつく
       front(dom.sqOpp);
