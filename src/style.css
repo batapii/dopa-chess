@@ -33,6 +33,10 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 button { font: inherit; color: inherit; }
+/* スマホ：連打してもズームしない・長押しで文字選択やメニューが出ない */
+button, .sq, .fist, label.mode { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.board, .clock, .stats, .opp { -webkit-user-select: none; user-select: none; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 /* ヘッダー */
 .top {
