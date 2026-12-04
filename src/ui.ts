@@ -1,7 +1,8 @@
 /** 画面の部品と、表示を変える関数。ゲームの進行は持たない。 */
-import { BADGES, challengeOf, ensureDaily, type Tier } from './extras.ts';
-import { formatSec, OPPONENTS, opponentOf, opponentRating, PIECES, ROUNDS, roundOf, SKINS, titleOf } from './progress.ts';
-import type { LogEntry, PieceId, SaveData, SkinId } from './storage.ts';
+import { BADGES, challengeOf, cupPoint, ensureDaily, type Tier } from './extras.ts';
+import { embers, shards } from './particles.ts';
+import { formatSec, FXS, fxOf, OPPONENTS, opponentOf, opponentRating, PIECES, ROUNDS, roundOf, SKINS, titleOf } from './progress.ts';
+import type { FxId, LogEntry, PieceId, SaveData, SkinId } from './storage.ts';
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
   const e = document.getElementById(id);
@@ -53,6 +54,9 @@ export const dom = {
   btnOneTap: el<HTMLButtonElement>('btnOneTap'),
   btnVibe: el<HTMLButtonElement>('btnVibe'),
   pieces: el('pieces'),
+  fxs: el('fxs'),
+  btnVoice: el<HTMLButtonElement>('btnVoice'),
+  shareVid: el<HTMLButtonElement>('shareVid'),
 };
 
 export const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -88,6 +92,7 @@ export function renderStats(s: SaveData): void {
 
   setPressed(dom.btnOneTap, s.oneTap, `1タップで指す <b>${s.oneTap ? 'ON' : 'OFF'}</b>`);
   setPressed(dom.btnVibe, s.vibe, `振動 <b>${s.vibe ? 'ON' : 'OFF'}</b>`);
+  setPressed(dom.btnVoice, s.voice, `実況ボイス <b>${s.voice ? 'ON' : 'OFF'}</b>`);
   vibeOn = s.vibe;
   setPressed(dom.btnSe, s.se, `効果音 <b>${s.se ? 'ON' : 'OFF'}</b>`);
   setPressed(dom.btnBgm, s.bgm, `BGM <b>${s.bgm ? 'ON' : 'OFF'}</b>`);
@@ -102,8 +107,10 @@ export function renderStats(s: SaveData): void {
 
   document.body.dataset.skin = s.skin;
   document.body.dataset.piece = s.piece;
+  document.body.style.setProperty('--glow', fxOf(s.fx).glow);
   renderSkins(s.skin, s.best);
   renderPieces(s.piece, s.trophies);
+  renderFx(s.fx, s.trophies);
   renderTop10(s.times);
   renderBadges(s.badges);
   renderDex(s.beaten);
@@ -186,6 +193,24 @@ function renderPieces(current: PieceId, cups: number): void {
   });
 }
 
+let onFx: (id: FxId) => void = () => {};
+export function onFxChoose(fn: (id: FxId) => void): void {
+  onFx = fn;
+}
+
+function renderFx(current: FxId, cups: number): void {
+  dom.fxs.innerHTML = FXS.map((f) => {
+    const open = f.cups <= cups;
+    const note = open ? (f.id === current ? '使用中' : '選ぶ') : `優勝${f.cups}回`;
+    const sw = (f.colors ?? ['#f2d58a', '#2ecc71', '#e23b2e']).slice(0, 3).join(', ');
+    return `<button class="skin" data-id="${f.id}" aria-pressed="${f.id === current}" ${open ? '' : 'disabled'}><i style="background: conic-gradient(${sw}, ${sw.split(', ')[0]})"></i>${f.name}<small>${note}</small></button>`;
+  }).join('');
+  dom.fxs.style.gridTemplateColumns = `repeat(${FXS.length}, minmax(0, 1fr))`;
+  dom.fxs.querySelectorAll<HTMLButtonElement>('.skin').forEach((b) => {
+    b.onclick = () => onFx(b.dataset.id as FxId);
+  });
+}
+
 /* ---------- 今日のお題 ---------- */
 function renderDaily(s: SaveData): void {
   ensureDaily(s);
@@ -200,6 +225,8 @@ function renderDaily(s: SaveData): void {
 /** 次の相手とトーナメントの進み具合。justWonCup なら7つ全部を埋めて見せる。 */
 export function renderOpponent(streak: number, justWonCup = false): void {
   el('oppName').textContent = opponentOf(streak);
+  // 優勝がかかった局の相手はボス
+  document.querySelector('.opp')?.classList.toggle('boss', !justWonCup && cupPoint(streak));
   el('oppRate').textContent = `R ${opponentRating(streak)}`;
   const done = justWonCup ? ROUNDS : streak % ROUNDS;
   el('roundTxt').textContent = justWonCup ? '優勝!!' : `第${roundOf(streak)}ラウンド`;
@@ -297,7 +324,7 @@ function updateShare(s: SaveData): void {
 /* ---------- 盤 ---------- */
 /**
  * 盤を初期配置に戻す。あなたはいつも白で左（a1・黒マス）、相手はいつも黒で右（b1・白マス）。
- * 先手・後手はポーンで決まるが、駒の色と盤の向きは変わらない。
+ * 先手・後手は手の中のキングで決まるが、駒の色と盤の向きは変わらない。
  */
 export function setBoard(): void {
   el('fMe').textContent = 'a';
@@ -309,6 +336,7 @@ export function setBoard(): void {
   dom.pOpp.setAttribute('class', 'pc b');
   dom.pRook.setAttribute('class', 'pc rook w');
   dom.pRook.toggleAttribute('hidden', true);
+  gen++;
   setExtraPiece('rook');
   dom.faceOpp.classList.remove('oppFell');
   for (const p of [dom.pMe, dom.pOpp, dom.pRook]) {
@@ -367,20 +395,38 @@ export function label(text: string, grade: Grade): void {
   restartAnim(l, 'show');
 }
 
-/** 盤の上の見出し。null で消す */
-export function caption(main: string | null, sub = ''): void {
+let typeTimer = 0;
+/** 盤の上の見出し。1文字ずつ打つように出す（tick は打つたびに呼ぶ。音用）。null で消す */
+export function caption(main: string | null, sub = '', tick?: () => void): void {
   const c = el('caption');
+  clearInterval(typeTimer);
   if (main === null) {
     c.classList.remove('show');
     return;
   }
-  c.textContent = main;
-  if (sub) {
+  const addSub = (): void => {
+    if (!sub) return;
     const s = document.createElement('small');
     s.textContent = sub;
     c.append(s);
-  }
+  };
   c.classList.add('show');
+  if (reduced) {
+    c.textContent = main;
+    addSub();
+    return;
+  }
+  let i = 0;
+  c.textContent = '';
+  typeTimer = window.setInterval(() => {
+    i++;
+    c.textContent = main.slice(0, i);
+    if (main[i - 1] !== ' ') tick?.();
+    if (i >= main.length) {
+      clearInterval(typeTimer);
+      addSub();
+    }
+  }, 30);
 }
 
 /** 決め演出をすべて片付ける（次の対局の前） */
@@ -389,6 +435,45 @@ export function clearCinema(): void {
   caption(null);
   for (const id of ['markMe', 'markOpp', 'label']) el(id).classList.remove('show', ...GRADE_CLASSES);
   for (const sq of [dom.sqMe, dom.sqOpp]) sq.classList.remove(...GRADE_CLASSES.map((g) => `hl-${g}`));
+  dom.board.classList.remove('replay', 'fRe');
+  dom.boardWrap.classList.remove('slow', 'replay');
+}
+
+/* ---------- フィーバー・ボス ---------- */
+/** フィーバーの残り秒数を出す。null で終わり */
+export function setFever(left: number | null): void {
+  const on = left !== null;
+  dom.board.classList.toggle('fever', on);
+  document.body.classList.toggle('fever', on);
+  const t = el('feverTag');
+  t.hidden = !on;
+  if (on) el('feverSec').textContent = String(left);
+}
+
+/** ボス戦の見た目（盤が暗くなる） */
+export function setBoss(on: boolean): void {
+  dom.board.classList.toggle('boss', on);
+  document.body.classList.toggle('boss', on);
+}
+
+/** マスの真ん中（画面上の座標）。粒を出す位置に使う */
+function centerOf(side: Side): [number, number] {
+  const r = sqOf(side).getBoundingClientRect();
+  return [r.left + r.width / 2, r.top + r.height / 2];
+}
+
+/** ボスの駒が粉々になる */
+export function shatter(side: Side): void {
+  const [x, y] = centerOf(side);
+  shards(x, y, ['#2a221d', '#5a4d44', '#0d0a08', '#8a7a6a', '#d6a84a']);
+}
+
+/** 着地の衝撃波（マスから光の輪が広がる） */
+export function shock(side: Side): void {
+  if (reduced) return;
+  const k = el('shock');
+  k.classList.toggle('atMe', side === 'me');
+  restartAnim(k, 'go');
 }
 
 /** 盤の下の2行。main は <b> を含むことがある（固定の文言と数値だけを渡す）。 */
@@ -411,7 +496,7 @@ export function boardWin(cup: boolean): void {
   restartAnim(dom.board, cup ? 'cup' : 'win');
 }
 
-/* ---------- ポーンを握った両手 ---------- */
+/* ---------- キングを握った両手 ---------- */
 const fists = (): HTMLButtonElement[] => [...dom.draw.querySelectorAll<HTMLButtonElement>('.fist')];
 
 export function showFists(onChoose: (hand: 0 | 1) => void): void {
@@ -423,7 +508,7 @@ export function showFists(onChoose: (hand: 0 | 1) => void): void {
   dom.draw.hidden = false;
 }
 
-/** 両手を開く。先手なら選んだ手に白いポーン、後手なら黒いポーン。もう片方は逆の色。 */
+/** 両手を開く。先手なら選んだ手に白いキング、後手なら黒いキング。もう片方は逆の色。 */
 export function revealFists(chosen: 0 | 1, first: boolean): void {
   fists().forEach((f, i) => {
     const w = i === chosen ? first : !first;
@@ -447,6 +532,10 @@ export function shakeKing(): void {
 }
 
 const STEP_MS = 230;
+/** スローモーションのときの、1マス動く時間 */
+const SLOW_MS = 760;
+/** 盤を並べ直すたびに増える。前の局の動きの続きが、新しい局に混ざらないようにする */
+let gen = 0;
 /** 1マス分の横の距離 */
 const step = (): number => dom.sqMe.offsetWidth;
 
@@ -458,26 +547,93 @@ function front(sq: HTMLElement): void {
 }
 
 /** 取った駒が着地と同時にクルクル回る（縦の軸で2回転しながら跳ねる） */
-function spin(pc: SVGElement): void {
+/** 連勝で回転数が増える：ふつう2回転、5連勝〜3回転、10連勝〜4回転で炎をまとう */
+function spin(pc: SVGElement, at = STEP_MS, side: Side = 'opp'): void {
+  const g = gen;
   setTimeout(() => {
+    if (g !== gen) return;
+    const tier = Number(dom.board.dataset.tier) || 0;
     // 回転より先に移動を効かせないと、裏返ったときに移動まで逆向きになる。今の位置をアニメに渡す
     pc.style.setProperty('--pos', pc.style.transform || 'translate(0)');
+    pc.style.setProperty('--turns', String(tier >= 4 ? 4 : tier >= 2 ? 3 : 2));
+    pc.classList.toggle('blaze', tier >= 4);
     restartAnim(pc, 'spin');
-  }, STEP_MS - 40);
+    shock(side);
+    if (tier >= 4) {
+      const [x, y] = centerOf(side);
+      embers(x, y, ['#ff6a00', '#ffd23f', '#ff2a00', '#fff3b0']);
+    }
+  }, at - 40);
 }
 
-export function animateCapture(byPlayer: boolean, done: () => void): void {
+/**
+ * 動く側のキングを相手のマスへ動かし、取られた側を飛ばす。終わったら done。
+ * slow ならスローモーション（BRILLIANT とリプレイ）。
+ */
+export function animateCapture(byPlayer: boolean, done: () => void, slow = false): void {
+  const g = gen;
   const mover = byPlayer ? dom.pMe : dom.pOpp;
   const victim = byPlayer ? dom.pOpp : dom.pMe;
+  const ms = slow ? SLOW_MS : STEP_MS;
   front(byPlayer ? dom.sqMe : dom.sqOpp);
+  mover.classList.toggle('slow', slow);
+  dom.boardWrap.classList.toggle('slow', slow);
   mover.style.transform = `translateX(${byPlayer ? step() : -step()}px)`;
-  victim.classList.add('taken');
-  spin(mover);
+  // スローのときは、届く瞬間に吹き飛ばす
+  if (slow) setTimeout(() => g === gen && victim.classList.add('taken'), ms * 0.8);
+  else victim.classList.add('taken');
+  spin(mover, ms, byPlayer ? 'opp' : 'me');
   setTimeout(() => {
+    if (g !== gen) return;
     victim.classList.remove('taken');
     victim.style.opacity = '0';
+    mover.classList.remove('slow');
+    dom.boardWrap.classList.remove('slow');
     done();
-  }, STEP_MS);
+  }, ms);
+}
+
+/** リプレイ：取る瞬間を、低い角度のカメラでもう一度スローで見せる */
+export function replay(done: () => void): void {
+  const g = gen;
+  if (reduced) {
+    done();
+    return;
+  }
+  el('label').classList.remove('show');
+  for (const m of ['markMe', 'markOpp']) el(m).classList.remove('show');
+  // 一瞬で元の位置へ戻す
+  for (const p of [dom.pMe, dom.pOpp]) {
+    p.classList.add('snap');
+    p.classList.remove('spin', 'blaze', 'taken');
+  }
+  dom.pMe.style.transform = '';
+  dom.pOpp.style.opacity = '';
+  void dom.board.offsetWidth;
+  for (const p of [dom.pMe, dom.pOpp]) p.classList.remove('snap');
+  dom.board.classList.add('replay', 'cam', 'fRe');
+  dom.boardWrap.classList.add('replay');
+  dom.board.classList.remove('fOpp', 'fMe');
+  setTimeout(() => {
+    if (g !== gen) return;
+    animateCapture(true, () => {
+      setTimeout(() => {
+        if (g !== gen) return;
+        endReplay();
+        done();
+      }, 520);
+    }, true);
+  }, 260);
+}
+
+/** リプレイを終える（飛ばしたときも）。駒は取ったあとの位置にそろえる */
+export function endReplay(): void {
+  if (!dom.board.classList.contains('replay')) return;
+  dom.board.classList.remove('replay', 'fRe');
+  dom.boardWrap.classList.remove('slow', 'replay');
+  camera(null);
+  dom.pMe.style.transform = `translateX(${step()}px)`;
+  dom.pOpp.style.opacity = '0';
 }
 
 /**
@@ -504,7 +660,7 @@ export function animateRookSac(onLanded: () => void, onTaken: () => void, done: 
         setTimeout(() => {
           // 自分のキングが取り返す
           dom.pMe.classList.remove('aside');
-          spin(dom.pMe);
+          spin(dom.pMe, STEP_MS, 'me');
           // 相手のキングは位置を inline で持っているので、飛ばす動きも inline で指定する
           dom.pOpp.style.transform = `translate(${-step() * 0.6}px, -140%) rotate(560deg) scale(.4)`;
           dom.pOpp.classList.add('taken');

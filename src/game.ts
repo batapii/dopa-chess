@@ -1,5 +1,5 @@
-/** 対局の進行：クロックを押す → ポーンを握る → 手が開く → 指す（指される／ルーク）→ 勝ち負け。 */
-import { bgmOff, bgmOn, ensureAudio, play } from './audio.ts';
+/** 対局の進行：クロックを押す → キングを握る → 手が開く → 指す（指される／ルーク）→ 勝ち負け。 */
+import { bgmOff, bgmOn, duck, ensureAudio, play, say } from './audio.ts';
 import {
   addTime,
   advanceDaily,
@@ -14,10 +14,15 @@ import {
   tierVibe,
 } from './extras.ts';
 import { burst } from './particles.ts';
+import type { Clip } from './video.ts';
 import {
   blitzLimit,
   clampRating,
   EVENT_BONUS,
+  FEVER_CHANCE,
+  FEVER_MS,
+  fxOf,
+  fxUnlockedAt,
   formatSec,
   OPP_FLAG_CHANCE,
   OPPONENTS,
@@ -37,7 +42,7 @@ import {
   skinUnlockedAt,
   titleOf,
 } from './progress.ts';
-import { defaults, MAX_LOG, save, type LogEntry, type PieceId, type SaveData, type SkinId } from './storage.ts';
+import { defaults, MAX_LOG, save, type FxId, type LogEntry, type PieceId, type SaveData, type SkinId } from './storage.ts';
 import * as ui from './ui.ts';
 
 export type Phase = 'idle' | 'draw' | 'reveal' | 'play' | 'cpu' | 'anim' | 'over';
@@ -51,7 +56,7 @@ const DRAW_MS = 650;
 const REVEAL_MS = 450;
 
 /**
- * 棋譜。あなたはいつも白で a1、相手はいつも黒で b1。先手・後手だけがポーンで決まる。
+ * 棋譜。あなたはいつも白で a1、相手はいつも黒で b1。先手・後手だけが手の中のキングで決まる。
  * 先手なら白が b1 を取る。後手なら黒が先に a1 を取る（黒の手なので「1…」と書く）。
  */
 const MATE = '1. Kxb1#';
@@ -67,13 +72,23 @@ const NOTATION: Record<WinKind, string> = {
   flag: '1… 時間切れ（黒）',
 };
 
-const LOSE_NOTES = ['後手なら仕方ない。', '次こそ白いポーンを。', 'チェスは非情。', '連勝はまた積めばいい。'];
+const LOSE_NOTES = ['後手なら仕方ない。', '次こそ白いキングを。', 'チェスは非情。', '連勝はまた積めばいい。'];
 const fmt = (ms: number): string => (Math.max(0, ms) / 1000).toFixed(2);
+/** BRILLIANT になる速さ（これ以内ならスローモーションとリプレイ） */
+const BRILLIANT_MS = 350;
+const GOLD = ['#fff6c4', '#ffd23f', '#fff', '#f2d58a', '#d69a00'];
+/** 評価ごとの文字と色（動画にも使う） */
+const GRADES = {
+  brilliant: { sym: '!!', text: 'BRILLIANT!!', color: '#26e0c8', voice: 'Brilliant! Checkmate!' },
+  great: { sym: '!', text: 'GREAT!', color: '#6f9cff', voice: 'Great move! Checkmate!' },
+  best: { sym: '★', text: 'BEST MOVE', color: '#9be35a', voice: 'Checkmate!' },
+} as const;
+type GradeId = keyof typeof GRADES;
 
 export class Game {
   phase: Phase = 'idle';
   s: SaveData;
-  /** あなたが先手か（ポーンで決まる）。駒の色はいつも白。 */
+  /** あなたが先手か（手の中のキングで決まる）。駒の色はいつも白。 */
   private first = true;
   private ev: Ev = 'none';
   private selected = false;
@@ -84,6 +99,15 @@ export class Game {
   /** この手をエンジンが指したか（最速記録の対象外） */
   private engineMoved = false;
   private raf = 0;
+  /** この局がボス戦か（優勝がかかった局） */
+  private bossGame = false;
+  /** フィーバーが終わる時刻（0 はフィーバーなし） */
+  private feverUntil = 0;
+  private feverTimer = 0;
+  /** リプレイを流している最中か（タップで飛ばせる） */
+  private replaying = false;
+  /** 最後に勝った決め手（動画にする） */
+  lastClip: Clip | null = null;
 
   constructor(s: SaveData) {
     this.s = s;
@@ -93,8 +117,19 @@ export class Game {
     return roundOf(this.s.streak);
   }
 
-  get hot(): boolean {
-    return this.s.streak >= 3 || this.s.blitz;
+  /** BGM の重ね具合：3連勝で太鼓、7連勝でメロディ、10連勝で全部。ブリッツは最低でも太鼓 */
+  get level(): number {
+    const st = this.s.streak;
+    const lv = st >= 10 ? 3 : st >= 7 ? 2 : st >= 3 ? 1 : 0;
+    return this.s.blitz ? Math.max(1, lv) : lv;
+  }
+
+  get boss(): boolean {
+    return this.bossGame;
+  }
+
+  get fever(): boolean {
+    return this.feverUntil > performance.now();
   }
 
   /** BGM のテンポ。連勝が伸びるほど速くなる */
@@ -138,7 +173,7 @@ export class Game {
     ui.setTier(tierOf(this.s.streak));
     ui.hideFists();
     ui.renderOpponent(this.s.streak);
-    ui.setStatus('クロックを押して対局開始', 'あなたはいつも白。白いポーンなら先手で勝ち');
+    ui.setStatus('クロックを押して対局開始', 'あなたはいつも白。白いキングなら先手で勝ち');
     ui.setGo('押して<br>対局開始', true);
     this.resetClock();
   }
@@ -149,6 +184,8 @@ export class Game {
     ensureAudio();
     bgmOn();
     this.clearTimers();
+    // リプレイの途中で次の対局を始めたときも、飛ばした扱いにする
+    this.replaying = false;
     play('press');
     this.phase = 'draw';
     this.selected = false;
@@ -159,16 +196,19 @@ export class Game {
     ui.setTier(tierOf(this.s.streak));
     this.first = Math.random() < firstChance(this.s.streak);
     this.ev = this.decideRook(this.first);
+    // 優勝がかかった局はボス戦
+    this.bossGame = cupPoint(this.s.streak);
+    ui.setBoss(this.bossGame);
     ui.showFists((h) => this.choose(h));
-    play('draw');
+    play(this.bossGame ? 'boss' : 'draw');
     // 優勝の1勝手前は、手が開くまでじっくり溜める（心臓の音）
     const tense = cupPoint(this.s.streak) && !this.s.engine;
     if (tense) {
       ui.setTense(true);
-      ui.setStatus('<b>あと1勝で優勝…！</b>', 'どちらかの手をタップ');
+      ui.setStatus('<b>ボス戦！ あと1勝で優勝…！</b>', 'どちらかの手をタップ');
       for (let i = 0; i < 4; i++) this.later(() => play('heartbeat'), i * 600);
     } else {
-      ui.setStatus('相手がポーンを握った…', 'どちらかの手をタップ（待つと自動で開きます）');
+      ui.setStatus('相手がキングを握った…', 'どちらかの手をタップ（待つと自動で開きます）');
     }
     this.later(() => this.choose(Math.random() < 0.5 ? 0 : 1), this.s.engine ? 500 : tense ? 2400 : DRAW_MS);
   };
@@ -191,10 +231,11 @@ export class Game {
     this.phase = 'reveal';
     this.clearTimers();
     ui.setTense(false);
+    this.rollFever();
     ui.revealFists(hand, this.first);
     play(this.first ? 'revealWhite' : 'revealBlack');
     ui.setStatus(
-      this.first ? '<b>白いポーン</b>！あなたが先手' : '黒いポーン…相手が先手',
+      this.first ? '<b>白いキング</b>！あなたが先手' : '黒いキング…相手が先手',
       this.first ? 'あなた（白）から指せる' : '相手（黒）が先に指す',
     );
     this.later(() => {
@@ -208,6 +249,43 @@ export class Game {
     }, REVEAL_MS);
   }
 
+  /* ---------- フィーバータイム ---------- */
+  /** ときどきフィーバーが来る（1勝以上していて、フィーバー中でないとき） */
+  private rollFever(): void {
+    if (this.fever || this.s.streak < 1) return;
+    if (Math.random() >= FEVER_CHANCE) return;
+    this.startFever();
+  }
+
+  startFever(): void {
+    this.feverUntil = performance.now() + FEVER_MS;
+    this.s.fevers++;
+    save(this.s);
+    play('fever');
+    say('Fever time!');
+    ui.banner('FEVER TIME!!');
+    ui.vibrate([30, 30, 30, 30, 30]);
+    clearInterval(this.feverTimer);
+    const tick = (): void => {
+      const left = Math.ceil((this.feverUntil - performance.now()) / 1000);
+      if (left <= 0) this.stopFever();
+      else ui.setFever(left);
+    };
+    tick();
+    this.feverTimer = window.setInterval(tick, 200);
+  }
+
+  private stopFever(): void {
+    clearInterval(this.feverTimer);
+    this.feverUntil = 0;
+    ui.setFever(null);
+  }
+
+  /** 打つ音付きのキャプション */
+  private caption(main: string, sub = ''): void {
+    ui.caption(main, sub, () => play('type'));
+  }
+
   /* ---------- 自分の番 ---------- */
   private yourTurn(): void {
     this.phase = 'play';
@@ -216,7 +294,7 @@ export class Game {
       this.s.oneTap ? '相手のキングをタップ！' : 'キングをタップ → 光ったマスへ',
       this.s.blitz ? `持ち時間 ${formatSec(this.limit)}。急げ！` : 'あなたのクロックが動いています',
     );
-    ui.caption('CHECKMATE IN 1 MOVE', cupPoint(this.s.streak) ? 'FINAL ROUND' : this.s.blitz ? 'BLITZ' : '');
+    this.caption('CHECKMATE IN 1 MOVE', this.bossGame ? 'BOSS BATTLE' : this.fever ? 'FEVER ×2' : this.s.blitz ? 'BLITZ' : '');
     this.turnAt = performance.now();
     this.tickMine();
     if (this.s.engine) this.engineMove();
@@ -264,7 +342,9 @@ export class Game {
 
   /** 自分のキングを押したとき */
   tapOwnKing(): void {
-    if (this.phase === 'play' && this.s.oneTap) {
+    if (this.replaying && this.phase === 'over') {
+      this.skipReplay();
+    } else if (this.phase === 'play' && this.s.oneTap) {
       this.tapOpp();
     } else if (this.phase === 'play') {
       if (this.selected) this.deselect();
@@ -277,6 +357,7 @@ export class Game {
 
   /** 相手のキング（光ったマス）を押したとき。1タップモードなら選んでいなくても指す */
   tapOpp(): void {
+    if (this.replaying) this.skipReplay();
     if (this.phase !== 'play') return;
     if (this.s.oneTap && !this.selected) {
       this.selected = true;
@@ -304,10 +385,21 @@ export class Game {
     play('move');
     ui.caption(null);
     ui.camera('opp');
-    ui.animateCapture(true, () => {
-      play('capture');
-      this.win('move');
-    });
+    // BRILLIANT はスローモーション：音が止まって吸い込まれ、届いた瞬間にドン
+    const slow = !this.engineMoved && this.lastMoveMs <= BRILLIANT_MS;
+    if (slow) {
+      duck(820);
+      play('whoosh');
+    }
+    ui.animateCapture(
+      true,
+      () => {
+        if (slow) play('boom');
+        play('capture');
+        this.win('move');
+      },
+      slow,
+    );
   }
 
   private timeUp(): void {
@@ -347,6 +439,7 @@ export class Game {
         ui.impact(true);
         ui.mark('me', 'mate', '#');
         ui.label('CHECKMATED', 'mate');
+        say('Checkmated.');
         this.later(() => ui.camera(null), 900);
         this.lose('mate');
       });
@@ -364,8 +457,9 @@ export class Game {
           ui.banner('THE ROOOOK!!', true);
           ui.vibrate([30, 30, 30, 30, 120]);
           ui.setStatus('ルークが飛び込んできた!!', 'あなたの白いルークが身を捨てる…');
-          ui.caption('SACRIFICING THE ROOK!');
+          this.caption('SACRIFICING THE ROOK!');
           ui.mark('me', 'brilliant', '!!');
+          say('The rook!');
         },
         () => {
           play('capture');
@@ -392,8 +486,9 @@ export class Game {
       () => {
         play('queen');
         ui.banner('QUEEN!! ポーン昇格', true);
-        ui.caption('PAWN PROMOTES!');
+        this.caption('PAWN PROMOTES!');
         ui.mark('me', 'promo', '=Q');
+        say('Promotion!');
         ui.vibrate([30, 30, 30, 30, 120]);
         ui.setStatus('<b>ポーンがクイーンに昇格!!</b>', 'クイーンが相手のキングを狙う');
       },
@@ -460,7 +555,9 @@ export class Game {
     }
     const oldTitle = titleOf(s.rating);
     const bonus = byRook ? ROOK_BONUS : kind === 'move' ? 0 : EVENT_BONUS[kind];
-    s.rating = clampRating(s.rating + ratingGain(s.streak) * (s.blitz ? 2 : 1) + bonus);
+    // フィーバー中はレート2倍（ブリッツの2倍と重なる）
+    const fever = this.fever;
+    s.rating = clampRating(s.rating + ratingGain(s.streak) * (s.blitz ? 2 : 1) * (fever ? 2 : 1) + bonus);
     ui.flash('stRate');
 
     // 最速記録とトップ10（自分で指して勝ったときだけ。エンジンは数えない）
@@ -486,9 +583,14 @@ export class Game {
     const cup = s.streak % ROUNDS === 0;
     let firstCup = false;
     let newPiece = null;
+    let newFx = null;
+    const bossWin = this.bossGame;
+    this.bossGame = false;
+    if (bossWin) s.bosses++;
     if (cup) {
       s.trophies++;
       newPiece = pieceUnlockedAt(s.trophies);
+      newFx = fxUnlockedAt(s.trophies);
       if (!s.blitzUnlocked) {
         s.blitzUnlocked = true;
         firstCup = true;
@@ -517,11 +619,32 @@ export class Game {
     ui.setTier(tier);
     ui.boardWin(cup);
     play(cup ? 'trophy' : 'win', tier);
-    this.cinema(kind);
+    const grade = this.cinema(kind, bossWin);
     const r = ui.dom.board.getBoundingClientRect();
-    const colors = cup ? ['#f2d58a', '#d6a84a', '#fff', '#fff6c4'] : TIER_COLORS[tier];
-    burst(r.left + r.width / 2, r.top + r.height / 2, cup || tier >= 2, colors);
-    if (tier >= 3 || cup) this.later(() => burst(r.left + r.width / 2, r.top + r.height / 3, true, colors), 260);
+    const fx = fxOf(s.fx);
+    const colors = cup ? ['#f2d58a', '#d6a84a', '#fff', '#fff6c4'] : fever ? GOLD : (fx.colors ?? TIER_COLORS[tier]);
+    burst(r.left + r.width / 2, r.top + r.height / 2, cup || fever || tier >= 2, colors, fx.glyphs);
+    if (tier >= 3 || cup || fever) this.later(() => burst(r.left + r.width / 2, r.top + r.height / 3, true, colors, fx.glyphs), 260);
+    // ボスの駒は粉々に
+    if (bossWin) {
+      ui.shatter(byRook ? 'me' : 'opp');
+      play('shatter');
+    }
+    // 決め手を動画にできるように覚えておく
+    const g = grade ? GRADES[grade] : null;
+    this.lastClip = {
+      kind,
+      grade: g?.text ?? '',
+      gradeColor: g?.color ?? '#fff',
+      streak: s.streak,
+      ms: moveMs,
+      cup,
+      boss: bossWin,
+      slow: grade === 'brilliant',
+      colors,
+      turns: tier >= 4 ? 4 : tier >= 2 ? 3 : 2,
+    };
+    ui.dom.shareVid.disabled = false;
     ui.vibrate(tierVibe(tier));
 
     const msg: Record<WinKind, [string, string]> = {
@@ -534,7 +657,8 @@ export class Game {
     ui.setStatus(...msg[kind]);
 
     // 大きな知らせは1つだけ（重なると読めないため）。イベントはもう出している。
-    const bannerAt = byMove || kind === 'queen' ? 650 : 0;
+    // 優勝は CHECKMATE / BOSS DOWN の文字が消えてから出す
+    const bannerAt = cup ? 1100 : byMove || kind === 'queen' ? 650 : 0;
     if (cup) {
       ui.renderOpponent(s.streak, true);
       this.later(() => ui.banner('トーナメント優勝!!'), bannerAt);
@@ -552,51 +676,76 @@ export class Game {
     if (newDex) toasts.push(['図鑑に登録', `No.${String(oppNo + 1).padStart(2, '0')} ${OPPONENTS[oppNo].name}`]);
     if (dailyNow) toasts.push(['今日のお題 達成！', `レート +${DAILY_REWARD}`]);
     if (newPiece) toasts.push(['駒のスキン 解放', `${newPiece.name}の駒（設定から選べる）`]);
+    if (newFx) toasts.push(['勝ちエフェクト 解放', `${newFx.name}（設定から選べる）`]);
     // 実績はまとめて1つの知らせにする（続けて出すと長く待たされるため）
     if (badges.length) toasts.push([badges.length > 1 ? `実績解除 ×${badges.length}` : '実績解除', badges.map((b) => b.name).join('・')]);
     if (toasts.length) this.later(() => play('badge'), 500);
     toasts.forEach(([l, t]) => ui.toast(l, t));
 
     ui.setGo('次の<br>対局へ', true);
-    this.later(this.start, cup ? 1900 : event ? 1600 : 1200);
+    // BRILLIANT と優勝の一局は、カメラを変えてリプレイ（タップで飛ばせる）
+    const replay = byMove && !this.engineMoved && (grade === 'brilliant' || cup);
+    if (replay) {
+      this.later(() => {
+        this.replaying = true;
+        ui.replay(() => {
+          this.replaying = false;
+        });
+      }, cup ? 2400 : 1150);
+    }
+    this.later(this.start, (cup ? 1900 : event ? 1600 : 1200) + (replay ? (cup ? 2300 : 1700) : 0));
+  }
+
+  /** リプレイを飛ばして、すぐ次の対局へ */
+  skipReplay(): void {
+    if (!this.replaying || this.phase !== 'over') return;
+    this.replaying = false;
+    ui.endReplay();
+    this.start();
   }
 
   /**
    * 勝った瞬間の決め演出：カメラが寄り、集中線とフラッシュ、記号メダルと評価の文字。
    * 自分で指したときは速さで BRILLIANT（0.35秒以内）/ GREAT（0.7秒以内）/ BEST、続けて CHECKMATE。
    */
-  private cinema(kind: WinKind): void {
+  private cinema(kind: WinKind, boss: boolean): GradeId | null {
     const toOpp = kind === 'move' || kind === 'queen';
     if (kind === 'resign' || kind === 'flag') {
       ui.impact();
       ui.mark('opp', 'win', kind === 'resign' ? '1-0' : '0:00');
       ui.label(kind === 'resign' ? 'RESIGNS' : 'TIME OUT', 'win');
-      return;
+      say(boss ? 'Boss defeated!' : kind === 'resign' ? 'Resigns!' : 'Time out!');
+      return null;
     }
     ui.camera(toOpp ? 'opp' : 'me');
     ui.impact();
     const side = toOpp ? 'opp' : 'me';
+    let grade: GradeId | null = null;
     if (kind === 'move') {
       const ms = this.engineMoved ? Infinity : this.lastMoveMs;
-      const [grade, sym, text] =
-        ms <= 350 ? (['brilliant', '!!', 'BRILLIANT!!'] as const) : ms <= 700 ? (['great', '!', 'GREAT!'] as const) : (['best', '★', 'BEST MOVE'] as const);
-      ui.mark(side, grade, sym);
-      ui.label(text, grade);
+      grade = ms <= BRILLIANT_MS ? 'brilliant' : ms <= 700 ? 'great' : 'best';
+      const g = GRADES[grade];
+      ui.mark(side, grade, g.sym);
+      ui.label(g.text, grade);
+      say(boss ? 'Boss defeated!' : g.voice);
       this.later(() => {
         ui.mark(side, 'mate', '#');
-        ui.label('CHECKMATE', 'mate');
+        ui.label(boss ? 'BOSS DOWN' : 'CHECKMATE', 'mate');
         ui.impact(true);
       }, 420);
     } else {
       ui.mark(side, 'mate', '#');
-      ui.label('CHECKMATE', 'mate');
+      ui.label(boss ? 'BOSS DOWN' : 'CHECKMATE', 'mate');
+      say(boss ? 'Boss defeated!' : 'Checkmate!');
     }
     this.later(() => ui.camera(null), 950);
+    return grade;
   }
 
   private lose(kind: 'mate' | 'time'): void {
     const s = this.s;
     this.phase = 'over';
+    this.bossGame = false;
     play('lose');
     ui.vibrate([80, 40, 80]);
     const prev = s.streak;
@@ -664,6 +813,21 @@ export class Game {
     this.persist();
   }
 
+  setFx(id: FxId): void {
+    if ((fxOf(id).id !== id) || fxOf(id).cups > this.s.trophies) return;
+    this.s.fx = id;
+    this.persist();
+  }
+
+  setVoice(on: boolean): void {
+    this.s.voice = on;
+    this.persist();
+    if (on) {
+      ensureAudio();
+      say('Checkmate!');
+    }
+  }
+
   setVibe(on: boolean): void {
     this.s.vibe = on;
     this.persist();
@@ -682,6 +846,10 @@ export class Game {
   /** 記録・設定・解放状態をすべて消す */
   reset(): void {
     this.clearTimers();
+    this.stopFever();
+    this.replaying = false;
+    this.bossGame = false;
+    ui.setBoss(false);
     this.s = defaults();
     ensureDaily(this.s);
     save(this.s);

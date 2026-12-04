@@ -7,7 +7,7 @@ const W = 1080;
 const H = 1350;
 
 /** ページの中の駒の形（<symbol>）を、色を付けた単独の SVG 画像にする */
-function pieceImage(id: string, fill: string, stroke: string): Promise<HTMLImageElement | null> {
+export function pieceImage(id: string, fill: string, stroke: string): Promise<HTMLImageElement | null> {
   const sym = document.getElementById(id);
   if (!sym) return Promise.resolve(null);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 124"><g fill="${fill}" stroke="${stroke}" stroke-width="3">${sym.innerHTML}</g></svg>`;
@@ -19,7 +19,7 @@ function pieceImage(id: string, fill: string, stroke: string): Promise<HTMLImage
   });
 }
 
-function font(size: number, display: boolean): string {
+export function font(size: number, display: boolean): string {
   const fam = display && document.fonts?.check(`${size}px "Dela Gothic One"`) ? '"Dela Gothic One"' : '"Hiragino Sans", "Noto Sans JP", sans-serif';
   return `${display ? 400 : 900} ${size}px ${fam}`;
 }

@@ -174,11 +174,11 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 }
 .fist:nth-child(2) { animation-delay: .16s; }
 @keyframes fist { from { transform: translateY(-6%) rotate(-6deg); } to { transform: translateY(6%) rotate(6deg); } }
-.fist .pawn { width: 70%; height: 80%; opacity: 0; transform: scale(.4); transition: .25s cubic-bezier(.4, 0, .3, 1.6); }
+.fist .tok { width: 70%; height: 80%; opacity: 0; transform: scale(.4); transition: .25s cubic-bezier(.4, 0, .3, 1.6); }
 .fist.open { animation: none; background: radial-gradient(60% 50% at 40% 30%, #fff1e3, #f2cba7); box-shadow: inset 0 0 0 6px #e7b48a, 0 8px 0 #0006; }
-.fist.open .pawn { opacity: 1; transform: none; }
-.fist.w .pawn { fill: url(#gw); stroke: #2b1d12; stroke-width: 4; }
-.fist.b .pawn { fill: url(#gb); stroke: #000; stroke-width: 4; }
+.fist.open .tok { opacity: 1; transform: none; }
+.fist.w .tok { fill: url(#gw); stroke: #2b1d12; stroke-width: 4; }
+.fist.b .tok { fill: url(#gb); stroke: #000; stroke-width: 4; }
 .fist.other { opacity: .4; transform: scale(.85); }
 .fist:focus-visible { outline: 3px solid var(--brass2); outline-offset: 3px; }
 
@@ -341,8 +341,8 @@ dialog p { color: var(--mut); margin: 0 0 14px; font-size: 15px; }
 body[data-skin="marble"] { --light: #eef0f3; --dark: #8d96a3; }
 body[data-skin="marble"] .sq.light { background: radial-gradient(120% 60% at 20% 30%, #ffffff, transparent 60%), linear-gradient(115deg, transparent 40%, #c9ced6 42%, transparent 45%), var(--light); }
 body[data-skin="marble"] .sq.dark { background: radial-gradient(120% 60% at 70% 70%, #a9b1bc, transparent 60%), linear-gradient(60deg, transparent 50%, #6f7884 52%, transparent 55%), var(--dark); }
-body[data-skin="marble"] .pc.w, body[data-skin="marble"] .fist.w .pawn { fill: url(#gwM); }
-body[data-skin="marble"] .pc.b, body[data-skin="marble"] .fist.b .pawn { fill: url(#gbM); }
+body[data-skin="marble"] .pc.w, body[data-skin="marble"] .fist.w .tok { fill: url(#gwM); }
+body[data-skin="marble"] .pc.b, body[data-skin="marble"] .fist.b .tok { fill: url(#gbM); }
 /* スキン：ネオン */
 body[data-skin="neon"] { --light: #1b0f2e; --dark: #0b0616; }
 body[data-skin="neon"] .sq.light, body[data-skin="neon"] .sq.dark {
@@ -356,8 +356,8 @@ body[data-skin="neon"] .pc.b { fill: #0c0612; stroke: #ff2dc8; stroke-width: 4; 
 body[data-skin="gold"] { --light: #fff0b3; --dark: #b8860b; }
 body[data-skin="gold"] .sq.light { background: linear-gradient(135deg, #fff7d6, #ffe27a); }
 body[data-skin="gold"] .sq.dark { background: linear-gradient(135deg, #d4a017, #8a6100); }
-body[data-skin="gold"] .pc.w, body[data-skin="gold"] .fist.w .pawn { fill: url(#gwG); stroke: #5a3d00; }
-body[data-skin="gold"] .pc.b, body[data-skin="gold"] .fist.b .pawn { fill: url(#gbG); stroke: #1a1000; }
+body[data-skin="gold"] .pc.w, body[data-skin="gold"] .fist.w .tok { fill: url(#gwG); stroke: #5a3d00; }
+body[data-skin="gold"] .pc.b, body[data-skin="gold"] .fist.b .tok { fill: url(#gbG); stroke: #1a1000; }
 
 /* 狭い画面：縦に積む */
 @media (max-width: 760px) {
@@ -469,14 +469,14 @@ dialog { overflow-y: auto; }
 .pw-rainbow { background: linear-gradient(135deg, #ff9a9a, #ffe08a, #a8f0a0, #9ad4ff, #d8a8ff); }
 
 /* 駒のスキン（盤のスキンより後に書いて、色を上書きする） */
-body[data-piece="glass"] .pc.w, body[data-piece="glass"] .fist.w .pawn { fill: url(#gwGl); stroke: #2d5d7c; }
-body[data-piece="glass"] .pc.b, body[data-piece="glass"] .fist.b .pawn { fill: url(#gbGl); stroke: #050a18; }
-body[data-piece="ruby"] .pc.w, body[data-piece="ruby"] .fist.w .pawn { fill: url(#gwRu); stroke: #6a0f24; }
-body[data-piece="ruby"] .pc.b, body[data-piece="ruby"] .fist.b .pawn { fill: url(#gbRu); stroke: #1a0008; }
-body[data-piece="gold"] .pc.w, body[data-piece="gold"] .fist.w .pawn { fill: url(#gwG); stroke: #5a3d00; }
-body[data-piece="gold"] .pc.b, body[data-piece="gold"] .fist.b .pawn { fill: url(#gbG); stroke: #1a1000; }
-body[data-piece="rainbow"] .pc.w, body[data-piece="rainbow"] .fist.w .pawn { fill: url(#gwRb); stroke: #3a1a4a; }
-body[data-piece="rainbow"] .pc.b, body[data-piece="rainbow"] .fist.b .pawn { fill: url(#gbRb); stroke: #000; }
+body[data-piece="glass"] .pc.w, body[data-piece="glass"] .fist.w .tok { fill: url(#gwGl); stroke: #2d5d7c; }
+body[data-piece="glass"] .pc.b, body[data-piece="glass"] .fist.b .tok { fill: url(#gbGl); stroke: #050a18; }
+body[data-piece="ruby"] .pc.w, body[data-piece="ruby"] .fist.w .tok { fill: url(#gwRu); stroke: #6a0f24; }
+body[data-piece="ruby"] .pc.b, body[data-piece="ruby"] .fist.b .tok { fill: url(#gbRu); stroke: #1a0008; }
+body[data-piece="gold"] .pc.w, body[data-piece="gold"] .fist.w .tok { fill: url(#gwG); stroke: #5a3d00; }
+body[data-piece="gold"] .pc.b, body[data-piece="gold"] .fist.b .tok { fill: url(#gbG); stroke: #1a1000; }
+body[data-piece="rainbow"] .pc.w, body[data-piece="rainbow"] .fist.w .tok { fill: url(#gwRb); stroke: #3a1a4a; }
+body[data-piece="rainbow"] .pc.b, body[data-piece="rainbow"] .fist.b .tok { fill: url(#gbRb); stroke: #000; }
 body[data-piece]:not([data-piece="classic"]) .pc { filter: none; }
 
 /* ---------- 映画っぽい決め演出（カメラ・記号メダル・大きな評価の文字・集中線・フラッシュ） ----------
@@ -566,12 +566,77 @@ body, .boardWrap { overflow-x: clip; }
   .board.cam.fMe { transform: rotateX(18deg) scale(1.07) translateX(4%); }
 }
 
-/* 取った駒のスピン。--pos は今の位置（JS で入れる） */
+/* 取った駒のスピン。--pos は今の位置、--turns は回転数（どちらも JS で入れる） */
 .pc.spin { animation: spin .9s linear; }
 @keyframes spin {
   0% { transform: var(--pos) translateY(0) rotateY(0deg) scale(1); }
-  35% { transform: var(--pos) translateY(-24%) rotateY(380deg) scale(1.18); }
-  70% { transform: var(--pos) translateY(2%) rotateY(640deg) scale(.98); }
-  100% { transform: var(--pos) translateY(0) rotateY(720deg) scale(1); }
+  35% { transform: var(--pos) translateY(-24%) rotateY(calc(var(--turns, 2) * 190deg)) scale(1.18); }
+  70% { transform: var(--pos) translateY(2%) rotateY(calc(var(--turns, 2) * 320deg)) scale(.98); }
+  100% { transform: var(--pos) translateY(0) rotateY(calc(var(--turns, 2) * 360deg)) scale(1); }
 }
+/* 10連勝〜：影が炎になって、駒と一緒に回る */
+.pc.blaze .sh { fill: #ff6a00 !important; stroke: #ffd23f !important; stroke-width: 14 !important; opacity: .85; animation: blaze .12s steps(2) infinite; }
+@keyframes blaze { 50% { opacity: .5; } }
+/* スローモーション（BRILLIANT とリプレイ） */
+.pc.slow { transition: transform .76s cubic-bezier(.12, .9, .2, 1), opacity .25s; }
+.pc.snap { transition: none !important; animation: none !important; }
+.boardWrap.slow::after {
+  content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 45%, #000a 100%);
+  animation: slowIn .76s ease-out;
+}
+@keyframes slowIn { from { opacity: 0; } }
+
+/* 着地の衝撃波 */
+.shock { position: absolute; z-index: 4; left: 75%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.shock.atMe { left: 25%; }
+.shock i {
+  position: absolute; left: calc(var(--cell) * -.5); top: calc(var(--cell) * -.5); width: var(--cell); height: var(--cell);
+  border-radius: 50%; border: 6px solid var(--glow, #ffd23f); opacity: 0; transform: scale(.2);
+}
+.shock.go i { animation: shock .6s cubic-bezier(.1, .7, .3, 1); }
+.shock.go i + i { animation-delay: .1s; border-width: 3px; border-color: #fff; }
+@keyframes shock { 0% { opacity: 1; transform: scale(.2); } 100% { opacity: 0; transform: scale(2.6); } }
+
+/* リプレイ：低い角度のカメラ */
+.board.cam.fRe { transform: rotateX(32deg) rotateZ(-5deg) scale(1.16) translateX(-6%); transform-origin: 75% 80%; transition-duration: .2s; }
+.replayTag {
+  position: absolute; z-index: 6; left: 50%; top: 0; translate: -50% 0; padding: 4px 9px 3px; border-radius: 4px;
+  font: 400 13px/1 "Dela Gothic One", sans-serif; letter-spacing: .08em; color: #fff; background: #e23b2e;
+  opacity: 0; pointer-events: none;
+}
+.replayTag small { font: 700 10px/1 var(--jp); letter-spacing: 0; margin-left: 6px; opacity: .85; }
+.boardWrap.replay .replayTag { opacity: 1; animation: rec 1s steps(2) infinite; }
+@keyframes rec { 50% { background: #a8251b; } }
+
+/* フィーバー：10秒間すべて金色 */
+.feverTag {
+  position: absolute; z-index: 6; left: 50%; bottom: 6px; translate: -50% 0; text-align: center; padding: 4px 9px 3px; border-radius: 4px;
+  font: 400 13px/1 "Dela Gothic One", sans-serif; color: #1a1206; background: linear-gradient(#fff3b0, #ffd23f 60%, #d69a00);
+  box-shadow: 0 0 0 2px #1a1206, 0 0 18px #ffd23f; animation: feverPulse .5s ease-in-out infinite alternate;
+}
+.feverTag[hidden] { display: none; }
+.feverTag b { font-size: 16px; }
+.feverTag small { display: block; font: 900 10px/1.2 var(--jp); }
+@keyframes feverPulse { to { transform: scale(1.08); } }
+.board.fever .aura { opacity: 1 !important; background: radial-gradient(closest-side, #ffd23f66, transparent) !important; }
+.board.fever .sq::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(120deg, #ffd23f33, transparent 40%, #fff6c444 60%, transparent); }
+.board.fever .label, .board.fever .caption { color: #ffd23f; }
+body.fever::after {
+  content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  box-shadow: inset 0 0 80px #ffd23f66; animation: feverPulse .5s ease-in-out infinite alternate;
+}
+
+/* ボス戦：盤が暗くなる */
+.board.boss .sq::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 75% 50%, #5a000022, #0b0006aa); }
+.board.boss .pc.taken { opacity: 0; transition: opacity .1s; }
+body.boss::after { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 40%, #2a0000aa); }
+.opp.boss .who .vs { color: #fff; background: #8a0f0f; padding: 3px 6px 2px; border-radius: 3px; }
+.opp.boss .who .vs::after { content: " BOSS"; }
+.opp.boss .who strong { color: #ff7a6a; }
+
+.shareRow { grid-template-columns: 1fr 1fr; }
+.shareRow .vid { grid-column: 1 / -1; }
+.shareRow .vid:disabled { opacity: .45; cursor: default; }
+
 

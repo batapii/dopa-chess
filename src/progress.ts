@@ -1,5 +1,5 @@
 /** ドパドパチェス独自の育成要素：レーティングと称号、対戦相手、盤のスキン。 */
-import type { PieceId, SkinId } from './storage.ts';
+import type { FxId, PieceId, SkinId } from './storage.ts';
 
 /* ---------- レーティングと称号 ---------- */
 export const START_RATING = 1000;
@@ -111,6 +111,44 @@ export function validPiece(id: string, cups: number): PieceId {
 
 /** この優勝回数で新しく解放された駒（なければ null） */
 export const pieceUnlockedAt = (cups: number): PieceSkin | null => PIECES.find((p) => p.cups > 0 && p.cups === cups) ?? null;
+
+/* ---------- 勝ちエフェクト（優勝回数で解放） ---------- */
+export interface WinFx {
+  id: FxId;
+  name: string;
+  /** 必要な優勝回数 */
+  cups: number;
+  /** 紙吹雪の色（null は連勝の段階の色） */
+  colors: readonly string[] | null;
+  /** 回転の光・着地の輪の色 */
+  glow: string;
+  /** 火花と一緒に舞う文字 */
+  glyphs: readonly string[];
+}
+
+export const FXS: WinFx[] = [
+  { id: 'classic', name: 'ふつう', cups: 0, colors: null, glow: '#ffd23f', glyphs: ['!!', '#', '1-0', 'Kx'] },
+  { id: 'sakura', name: '桜', cups: 2, colors: ['#ffb7d5', '#ff8fb8', '#fff', '#ffd6e8'], glow: '#ff8fb8', glyphs: ['✿', '❀', '#'] },
+  { id: 'thunder', name: '雷', cups: 4, colors: ['#5ad1ff', '#fff36b', '#fff', '#8ab4ff'], glow: '#5ad1ff', glyphs: ['⚡', '!!', '#'] },
+  { id: 'star', name: '星', cups: 6, colors: ['#ffd23f', '#fff6c4', '#fff', '#ffb000'], glow: '#ffe066', glyphs: ['★', '☆', '#'] },
+  { id: 'galaxy', name: '銀河', cups: 8, colors: ['#c77dff', '#5a3dff', '#fff', '#ff5ad1'], glow: '#c77dff', glyphs: ['✦', '✧', '#'] },
+];
+
+export const fxOf = (id: FxId): WinFx => FXS.find((f) => f.id === id) ?? FXS[0];
+
+export function validFx(id: string, cups: number): FxId {
+  const f = FXS.find((k) => k.id === id);
+  return f && f.cups <= cups ? f.id : 'classic';
+}
+
+/** この優勝回数で新しく解放されたエフェクト（なければ null） */
+export const fxUnlockedAt = (cups: number): WinFx | null => FXS.find((f) => f.cups > 0 && f.cups === cups) ?? null;
+
+/* ---------- フィーバータイム ---------- */
+/** 対局を始めるときにフィーバーが来る確率（1勝以上していて、フィーバー中でないとき） */
+export const FEVER_CHANCE = 0.07;
+/** フィーバーの長さ（ミリ秒）。この間に勝つとレート2倍 */
+export const FEVER_MS = 10_000;
 
 /* ---------- チェスクロック ---------- */
 export const formatSec = (ms: number): string => `${(ms / 1000).toFixed(2)}秒`;
