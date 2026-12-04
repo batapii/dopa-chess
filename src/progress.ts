@@ -82,8 +82,15 @@ export const opponentRating = (streak: number): number => 800 + streak * 90;
 /** 持ち時間（ミリ秒）。連勝が伸びるほど短くなる */
 export const blitzLimit = (streak: number): number => Math.max(700, 2500 - streak * 120);
 
+/* ---------- 先手を引く確率（ドパドパ調整） ---------- */
+/**
+ * 白いポーン（先手＝勝ち）を引く確率。連勝が浅いうちは気持ちよく勝てるよう高めにして、
+ * 連勝が伸びるほど五分に近づける。0連勝 85% → 7連勝 60.5% → 10連勝以降 50%。
+ */
+export const firstChance = (streak: number): number => Math.max(0.5, 0.85 - streak * 0.035);
+
 /* ---------- THE ROOOOK!! ---------- */
 /** 後手になったとき、ルークが助けに来る確率 */
-export const ROOK_CHANCE = 0.12;
+export const ROOK_CHANCE = 0.2;
 /** ルークで勝ったときのレートのおまけ */
 export const ROOK_BONUS = 20;
