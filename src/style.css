@@ -114,6 +114,8 @@ button { font: inherit; color: inherit; }
 }
 .sq.light { background: repeating-linear-gradient(100deg, #0000 0 7px, #00000008 7px 9px), var(--light); }
 .sq.dark { background: repeating-linear-gradient(100deg, #0000 0 7px, #0000000d 7px 9px), var(--dark); }
+/* 動く駒がとなりのマスの下に潜らないよう、動く駒のマスを手前に出す */
+.sq.front { z-index: 1; }
 #sqMe { border-radius: 3px 0 0 3px; } #sqOpp { border-radius: 0 3px 3px 0; }
 .sq:focus-visible { outline: 3px solid var(--brass2); outline-offset: -3px; }
 .coord { position: absolute; font: 700 max(11px, calc(var(--cell) * .09))/1 "Zen Kaku Gothic New", sans-serif; pointer-events: none; opacity: .85; }
