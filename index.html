@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="1列×2段の盤でキング同士が向かい合う、1手で決着する世界一短いチェス。白を引いて連勝を伸ばそう。">
+<meta name="description" content="1×2マスの盤でキング同士が向かい合う、1手で決着する世界一短いチェス。7連勝でトーナメント優勝、まれにルークが身を捨てて助けに来る。">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <title>ドパドパチェス</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
 </head>
 <body>
-<!-- 駒の絵（白・黒のキングとポーン） -->
+<!-- 駒の絵（キング・ルーク・ポーン）と色 -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <linearGradient id="gw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffdf7"/><stop offset=".55" stop-color="#efe4cc"/><stop offset="1" stop-color="#c9b48f"/></linearGradient>
@@ -28,6 +28,13 @@
       <rect x="27" y="96" width="46" height="9" rx="3"/>
       <rect x="22" y="104" width="56" height="12" rx="4"/>
     </symbol>
+    <symbol id="rook" viewBox="0 0 100 124">
+      <path d="M26 14h10v9h8v-9h12v9h8v-9h10v24H26z"/>
+      <rect x="30" y="38" width="40" height="8" rx="2"/>
+      <path d="M35 46l-3 50h36l-3-50z"/>
+      <rect x="27" y="96" width="46" height="9" rx="3"/>
+      <rect x="22" y="104" width="56" height="12" rx="4"/>
+    </symbol>
     <symbol id="pawn" viewBox="0 0 100 124">
       <circle cx="50" cy="30" r="17"/>
       <rect x="35" y="45" width="30" height="8" rx="3"/>
@@ -38,101 +45,114 @@
   </defs>
 </svg>
 
-<div class="bgfx" aria-hidden="true"></div>
-
 <header class="top">
-  <h1 class="logo">ドパドパチェス</h1>
-  <button class="pill" id="soundPill" aria-pressed="true"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span id="soundPillTxt">ON</span></button>
+  <h1 class="logo">ドパドパ<span>チェス</span></h1>
+  <div class="tools">
+    <button class="tool" id="btnSound" aria-pressed="true">音 <b id="soundTxt">ON</b></button>
+    <button class="tool" id="btnMenu">設定</button>
+  </div>
 </header>
 
-<main class="stage" id="stage">
-  <div class="boardCol">
-    <div class="frame" id="frame">
-      <div class="vs" id="vs"></div>
-      <div class="badge" id="badge" hidden></div>
+<main class="hall">
+  <section class="table" id="table">
+    <div class="stats" aria-live="polite">
+      <div class="stat now"><span>連勝</span><strong id="vNow">0</strong></div>
+      <div class="stat" id="stBest"><span>最高</span><strong id="vBest">0</strong></div>
+      <div class="stat"><span>優勝</span><strong id="vCup">0</strong></div>
+      <div class="stat" id="stRate"><span id="vTitle">ビギナー</span><strong id="vRate">1000</strong></div>
+    </div>
+
+    <div class="opp">
+      <div class="who"><span class="vs">VS</span><strong id="oppName">近所の公園のおじさん</strong><small id="oppRate">R 800</small></div>
+      <div class="tour"><span id="roundTxt">第1ラウンド</span><ol class="rounds" id="rounds" aria-label="トーナメントの進み具合"></ol></div>
+    </div>
+
+    <div class="boardWrap" id="boardWrap">
       <div class="board" id="board">
-        <button class="sq" id="sqTop" aria-label="相手のキング"><span class="coord r" id="rTop">2</span><svg class="pc b" id="pTop" viewBox="0 0 100 124"><use href="#king"/></svg></button>
-        <button class="sq" id="sqBot" aria-label="自分のキング"><span class="coord r" id="rBot">1</span><span class="coord f">a</span><svg class="pc w" id="pBot" viewBox="0 0 100 124"><use href="#king"/></svg></button>
+        <button class="sq" id="sqMe" aria-label="自分のキング">
+          <span class="coord f" id="fMe">a</span><span class="coord r" id="rMe">1</span>
+          <svg class="pc w" id="pMe" viewBox="0 0 100 124"><use href="#king"/></svg>
+          <svg class="pc w rook" id="pRook" viewBox="0 0 100 124" hidden><use href="#rook"/></svg>
+        </button>
+        <button class="sq" id="sqOpp" aria-label="相手のキング">
+          <span class="coord f" id="fOpp">b</span>
+          <svg class="pc b" id="pOpp" viewBox="0 0 100 124"><use href="#king"/></svg>
+        </button>
         <div class="draw" id="draw" hidden>
-          <button class="fist" data-h="0" aria-label="左手"><svg class="pawn" viewBox="0 0 100 124"><use href="#pawn"/></svg></button>
-          <button class="fist" data-h="1" aria-label="右手"><svg class="pawn" viewBox="0 0 100 124"><use href="#pawn"/></svg></button>
+          <p class="drawTxt">どっちの手に白？</p>
+          <div class="fists">
+            <button class="fist" data-h="0" aria-label="左手"><svg class="pawn" viewBox="0 0 100 124"><use href="#pawn"/></svg></button>
+            <button class="fist" data-h="1" aria-label="右手"><svg class="pawn" viewBox="0 0 100 124"><use href="#pawn"/></svg></button>
+          </div>
         </div>
         <div class="pop" id="pop"></div>
       </div>
     </div>
-  </div>
-  <aside class="stats" aria-live="polite">
-    <div class="stat now"><span>連勝</span><strong id="vNow">0</strong><em class="rev" id="rev"></em></div>
-    <div class="stat" id="stBest"><span>最高</span><strong id="vBest">0</strong></div>
-    <div class="stat"><span>通算</span><strong id="vTot">0勝0敗</strong></div>
-    <div class="stat rate" id="stRate"><span>レート</span><strong id="vRate">1000</strong><em id="vTitle">ビギナー</em></div>
+
+    <div class="status" aria-live="polite"><p id="status">クロックを押して対局開始</p><p class="sub" id="sub"></p></div>
+
+    <div class="clock" id="clock">
+      <div class="face" id="faceOpp"><span>相手</span><b id="clkOpp">0.00</b><i class="flag" aria-hidden="true"></i></div>
+      <button class="press" id="btnGo"><span id="goTxt">押して<br>対局開始</span></button>
+      <div class="face me" id="faceMe"><span id="clkMeLabel">あなた</span><b id="clkMe">0.00</b><i class="flag" aria-hidden="true"></i></div>
+    </div>
+
+    <div class="modes">
+      <label class="mode"><input type="checkbox" id="chkEngine"><i class="tg"></i><span><strong>エンジンに任せる</strong><small>自動で対局。負けたら止まる</small></span></label>
+      <label class="mode" id="blitzMode"><input type="checkbox" id="chkBlitz" disabled><i class="tg"></i><span><strong>ブリッツ</strong><small id="blitzSub">トーナメント優勝で解放</small></span></label>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="scoresheet">
+      <h2>棋譜用紙</h2>
+      <ol id="log"><li class="empty">まだ対局がありません</li></ol>
+    </div>
+    <a class="post" id="share" target="_blank" rel="noopener">記録を X でポスト</a>
   </aside>
-  <div class="status" aria-live="polite"><p id="status">対局開始を押してね</p><p class="sub" id="sub"></p></div>
 </main>
 
-<section class="sheet open" id="sheet" aria-label="メニュー">
-  <button class="handle" id="handle" aria-expanded="true" aria-controls="sheetBody"><i></i><span>メニュー <b id="handleArrow">▼</b></span></button>
-  <div class="sheetBody" id="sheetBody">
-    <h2>サウンド</h2>
-    <div class="row2">
-      <button class="chip" id="btnSe" aria-pressed="true">効果音 <b>ON</b></button>
-      <button class="chip" id="btnBgm" aria-pressed="true">BGM <b>ON</b></button>
-    </div>
-    <h2>あなたの記録</h2>
-    <div class="records">
-      <div><span>称号</span><strong id="rTitle">ビギナー</strong></div>
-      <div><span>レート</span><strong id="rRate">1000</strong></div>
-      <div><span>最速の1手</span><strong id="rFast">—</strong></div>
-      <div><span>勝率</span><strong id="rWin">—</strong></div>
-    </div>
-    <h2>盤のスキン</h2>
-    <div class="skins" id="skins"></div>
-    <h2>あそびかた</h2>
-    <div class="howto">
-      <ol>
-        <li>相手が白と黒のポーンを握り、先手・後手が決まる</li>
-        <li>自分の<em>キング</em>をタップ → 光ったマスをタップで指す</li>
-        <li>相手のキングを取ったら勝ち！<em>5連勝以上でFEVER</em></li>
-        <li>勝つほどレートが上がり称号が変わる。<em>速く指すほど記録</em>に残る</li>
-      </ol>
-      <div class="lock" id="lockCard">
-        <span class="lockIcon" aria-hidden="true"></span>
-        <div><strong>10連勝で<span class="rb">超ドパモード</span>が解放！？</strong><small>白を引き続けた者だけが見られる景色…</small></div>
-      </div>
-      <label class="tgRow" id="trueRow" hidden>
-        <span><strong class="rb">超ドパモード</strong><small>白96.5%・1回復活・2.5倍速</small></span>
-        <input type="checkbox" id="chkTrue"><i class="tg"></i>
-      </label>
-    </div>
-    <button class="ghost" id="btnReset">すべてリセット</button>
-    <p class="fine">記録はこのブラウザにだけ保存されます。</p>
-  </div>
-  <label class="tgRow auto">
-    <input type="checkbox" id="chkAuto"><i class="tg"></i>
-    <span><strong>オートドパ</strong><small>全自動。10連勝未満なら自動で再戦</small></span>
-    <b class="state" id="autoState">OFF</b>
-  </label>
-  <div class="actions">
-    <div class="tip" id="tip">BGMと効果音が出ます<small>右上のボタンでまとめて消せます</small></div>
-    <button class="go" id="btnGo">対局開始</button>
-    <a class="post" id="share" target="_blank" rel="noopener"><span aria-hidden="true">𝕏</span> でポストする</a>
-  </div>
-</section>
-
 <article class="about">
-  <h2>ドパドパチェスの遊び方</h2>
-  <p>盤は縦に2マスだけ。あなたのキングと相手のキングが向かい合った状態から始まる、いちばん短いチェスです。「対局開始」を押すと、相手が白と黒のポーンを左右の手に隠します。開いた手が白ならあなたが先手、黒なら後手です。</p>
-  <p>先手になったら自分のキングをタップし、光ったマスをタップして相手のキングを取れば勝ち。後手なら相手が先に取りに来ます。1局は1手で終わり、勝てば自動で次の対局へ。連勝をどこまで伸ばせるかを競います。</p>
-  <h2>連勝の特典</h2>
-  <p>5連勝ごとにFEVER。画面が光り、BGMが速くなります。10連勝すると「超ドパモード」が解放され、白を引く確率が96.5%に上がり、連勝1回につき1度だけ負けを帳消しにでき、テンポも2.5倍速になります。</p>
+  <h2>ドパドパチェスとは</h2>
+  <p>盤は横に2マスだけ。a1 と b1 にキング同士が並んだ状態から始まる、いちばん短いチェスです。クロックのボタンを押すと、相手が白と黒のポーンを左右の手に隠します。開いた手が白ならあなたが先手、黒なら後手です。先手なら自分のキングをタップし、光ったマスをタップして相手のキングを取れば勝ち。後手なら相手が先に取りに来ます。</p>
+  <h2>トーナメントとブリッツ</h2>
+  <p>1勝ごとに次のラウンドへ進み、7連勝でトーナメント優勝。トロフィーが増え、対戦相手もどんどん強くなります。一度優勝すると「ブリッツ」が解放されます。自分の番になってから制限時間内に指さないと時間切れ負け。勝つほど持ち時間は短くなりますが、レートの上がり幅は2倍です。</p>
+  <h2>THE ROOOOK!!</h2>
+  <p>黒を引いてもあきらめないで。ごくまれに、あなたのルークが盤に飛び込んできて自ら犠牲になります。相手のキングがルークに食いついたら、その隙にあなたのキングが取り返して逆転勝ち。</p>
   <h2>レート・最速記録・スキン</h2>
-  <p>勝つたびにレーティングが上がり、連勝が長いほど上がり幅も大きくなります。負けると下がります。ビギナーからクラブ選手、CM、FM、IM、GM、さらにその先へ。自分の番になってから指すまでの時間はチェスクロックで計られ、最速記録が残ります。最高連勝を伸ばすと、大理石・ネオン・ゴールドの盤が解放されます。対戦相手も連勝に合わせて強くなっていきます。</p>
-  <h2>操作</h2>
-  <p>PCでは Space で対局開始、↑ キーで前進、Esc で選択解除。スマホではメニューを上下にスワイプして開閉できます。</p>
+  <p>勝つたびにレーティングが上がり、連勝が長いほど上がり幅も大きくなります。指すまでの時間はチェスクロックで計られ、最速記録が残ります。最高連勝を伸ばすと、大理石・ネオン・ゴールドの盤が解放されます。棋譜の <code>1. Kxb1#</code> は「1手目に、キング（K）が b1 の駒を取って（x）チェックメイト（#）」という意味です。PCでは Space でクロックを押し、→ キーで前進、Esc で選択解除できます。</p>
 </article>
 
-<dialog id="dlgTrue"><h3>超ドパモード解放!!</h3><p>10連勝おめでとう。白を引く確率96.5%、1回だけの復活つき、テンポ2.5倍速のモードです。オンにしますか？</p><div class="row2"><button class="go sm" id="tYes">オンにする</button><button class="ghost" id="tNo">今はやめておく</button></div></dialog>
-<dialog id="dlgReset"><h3>すべてリセット</h3><p>連勝・通算成績・サウンド設定・超ドパモードの解放状態を消します。</p><div class="row2"><button class="go sm" id="rYes">リセットする</button><button class="ghost" id="rNo">やめる</button></div></dialog>
+<dialog id="dlgMenu" aria-labelledby="menuTitle">
+  <div class="dlgHead"><h3 id="menuTitle">設定</h3><button class="x" id="btnMenuClose" aria-label="閉じる">閉じる</button></div>
+  <h4>サウンド</h4>
+  <div class="row2">
+    <button class="chip" id="btnSe" aria-pressed="true">効果音 <b>ON</b></button>
+    <button class="chip" id="btnBgm" aria-pressed="true">BGM <b>ON</b></button>
+  </div>
+  <h4>あなたの記録</h4>
+  <div class="records">
+    <div><span>称号</span><strong id="rTitle">ビギナー</strong></div>
+    <div><span>レート</span><strong id="rRate">1000</strong></div>
+    <div><span>最速の1手</span><strong id="rFast">—</strong></div>
+    <div><span>勝率</span><strong id="rWin">—</strong></div>
+    <div><span>優勝</span><strong id="rCup">0回</strong></div>
+    <div><span>ルーク</span><strong id="rRook">0回</strong></div>
+  </div>
+  <h4>盤のスキン</h4>
+  <div class="skins" id="skins"></div>
+  <h4>あそびかた</h4>
+  <ol class="howto">
+    <li>クロックを押すと、相手がポーンを握る。白なら先手、黒なら後手</li>
+    <li>先手なら自分のキング → 光ったマスの順にタップ</li>
+    <li>7連勝でトーナメント優勝。優勝するとブリッツ解放</li>
+    <li>黒でも、まれにルークが助けに来る</li>
+  </ol>
+  <p class="notation"><strong>棋譜の読み方</strong>　<code>1. Kxb1#</code> は「1手目に、キング（K）が b1 の駒を取って（x）チェックメイト（#）」。先手はいつも白で、白が取るのはいつも b1 なので、勝っても負けても同じ棋譜になります。「あなた（白）が」「相手（白）が」で、誰が指したかがわかります。</p>
+  <button class="ghost" id="btnReset">すべてリセット</button>
+  <p class="fine">記録はこのブラウザにだけ保存されます。</p>
+</dialog>
+<dialog id="dlgReset"><h3>すべてリセット</h3><p>連勝・成績・トロフィー・棋譜・設定・解放状態を消します。</p><div class="row2"><button class="solid" id="rYes">リセットする</button><button class="ghost" id="rNo">やめる</button></div></dialog>
 <canvas id="fx"></canvas>
 <div class="banner" id="banner"></div>
 <script type="module" src="/src/main.ts"></script>

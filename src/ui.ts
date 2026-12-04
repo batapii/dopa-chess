@@ -1,5 +1,5 @@
 /** 画面の部品と、表示を変える関数。ゲームの進行は持たない。 */
-import { formatSec, SKINS, titleOf } from './progress.ts';
+import { formatSec, opponentOf, opponentRating, ROUNDS, roundOf, SKINS, titleOf } from './progress.ts';
 import type { SaveData, SkinId } from './storage.ts';
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -14,36 +14,35 @@ function svg(id: string): SVGSVGElement {
 }
 
 export const dom = {
-  frame: el('frame'),
-  vs: el('vs'),
-  skins: el('skins'),
+  table: el('table'),
+  boardWrap: el('boardWrap'),
   board: el('board'),
-  badge: el('badge'),
   draw: el('draw'),
   pop: el('pop'),
-  sqTop: el<HTMLButtonElement>('sqTop'),
-  sqBot: el<HTMLButtonElement>('sqBot'),
-  pTop: svg('pTop'),
-  pBot: svg('pBot'),
-  rankTop: el('rTop'),
-  rankBot: el('rBot'),
+  sqMe: el<HTMLButtonElement>('sqMe'),
+  sqOpp: el<HTMLButtonElement>('sqOpp'),
+  pMe: svg('pMe'),
+  pOpp: svg('pOpp'),
+  pRook: svg('pRook'),
   status: el('status'),
   sub: el('sub'),
-  share: el<HTMLAnchorElement>('share'),
+  clkMe: el('clkMe'),
+  clkOpp: el('clkOpp'),
+  faceMe: el('faceMe'),
+  faceOpp: el('faceOpp'),
   btnGo: el<HTMLButtonElement>('btnGo'),
-  btnReset: el<HTMLButtonElement>('btnReset'),
-  soundPill: el<HTMLButtonElement>('soundPill'),
+  chkEngine: el<HTMLInputElement>('chkEngine'),
+  chkBlitz: el<HTMLInputElement>('chkBlitz'),
+  btnSound: el<HTMLButtonElement>('btnSound'),
+  btnMenu: el<HTMLButtonElement>('btnMenu'),
+  btnMenuClose: el<HTMLButtonElement>('btnMenuClose'),
   btnSe: el<HTMLButtonElement>('btnSe'),
   btnBgm: el<HTMLButtonElement>('btnBgm'),
-  chkAuto: el<HTMLInputElement>('chkAuto'),
-  chkTrue: el<HTMLInputElement>('chkTrue'),
-  sheet: el('sheet'),
-  handle: el<HTMLButtonElement>('handle'),
-  tip: el('tip'),
-  dlgTrue: el<HTMLDialogElement>('dlgTrue'),
+  btnReset: el<HTMLButtonElement>('btnReset'),
+  skins: el('skins'),
+  share: el<HTMLAnchorElement>('share'),
+  dlgMenu: el<HTMLDialogElement>('dlgMenu'),
   dlgReset: el<HTMLDialogElement>('dlgReset'),
-  btnTrueYes: el<HTMLButtonElement>('tYes'),
-  btnTrueNo: el<HTMLButtonElement>('tNo'),
   btnResetYes: el<HTMLButtonElement>('rYes'),
   btnResetNo: el<HTMLButtonElement>('rNo'),
   fx: el<HTMLCanvasElement>('fx'),
@@ -60,47 +59,66 @@ function restartAnim(e: Element, cls: string): void {
   e.classList.add(cls);
 }
 
+/* ---------- 成績・相手・トーナメント ---------- */
 let lastStreak = -1;
 export function renderStats(s: SaveData): void {
   el('vNow').textContent = String(s.streak);
   el('vBest').textContent = String(s.best);
-  el('vTot').textContent = `${s.wins}勝${s.losses}敗`;
-  el('rev').textContent = s.trueMode ? (s.revive ? '復活×1' : '復活済') : '';
+  el('vCup').textContent = String(s.trophies);
+  el('vRate').textContent = String(s.rating);
+  const title = titleOf(s.rating);
+  el('vTitle').textContent = title;
   if (s.streak > lastStreak && lastStreak >= 0) restartAnim(el('vNow').parentElement!, 'bump');
   lastStreak = s.streak;
-  document.body.classList.toggle('fever', s.streak >= 5 && !reduced);
-  document.body.classList.toggle('true', s.trueMode);
 
-  setPressed(dom.btnSe, s.se, `効果音 <b>${s.se ? 'ON' : 'OFF'}</b>`);
-  setPressed(dom.btnBgm, s.bgm, `BGM <b>${s.bgm ? 'ON' : 'OFF'}</b>`);
-  const any = s.se || s.bgm;
-  dom.soundPill.setAttribute('aria-pressed', String(any));
-  el('soundPillTxt').textContent = any ? 'ON' : 'OFF';
-  dom.soundPill.setAttribute('aria-label', `サウンド ${any ? 'オン' : 'オフ'}`);
-
-  dom.chkAuto.checked = s.auto;
-  const st = el('autoState');
-  st.textContent = s.auto ? 'ON' : 'OFF';
-  st.classList.toggle('on', s.auto);
-
-  el('lockCard').hidden = s.unlocked;
-  el('trueRow').hidden = !s.unlocked;
-  dom.chkTrue.checked = s.trueMode;
-
-  const title = titleOf(s.rating);
-  el('vRate').textContent = String(s.rating);
-  el('vTitle').textContent = title;
+  // 設定の中の記録
   el('rTitle').textContent = title;
   el('rRate').textContent = String(s.rating);
   el('rFast').textContent = s.fastest ? formatSec(s.fastest) : '—';
   const games = s.wins + s.losses;
   el('rWin').textContent = games ? `${Math.round((s.wins / games) * 100)}%` : '—';
+  el('rCup').textContent = `${s.trophies}回`;
+  el('rRook').textContent = `${s.rookSacs}回`;
+
+  setPressed(dom.btnSe, s.se, `効果音 <b>${s.se ? 'ON' : 'OFF'}</b>`);
+  setPressed(dom.btnBgm, s.bgm, `BGM <b>${s.bgm ? 'ON' : 'OFF'}</b>`);
+  const any = s.se || s.bgm;
+  dom.btnSound.setAttribute('aria-pressed', String(any));
+  el('soundTxt').textContent = any ? 'ON' : 'OFF';
+
+  dom.chkEngine.checked = s.engine;
+  dom.chkBlitz.disabled = !s.blitzUnlocked;
+  dom.chkBlitz.checked = s.blitz;
+  el('blitzSub').textContent = s.blitzUnlocked ? '時間内に指せ。レート2倍' : 'トーナメント優勝で解放';
 
   document.body.dataset.skin = s.skin;
   renderSkins(s.skin, s.best);
+  renderLog(s);
   updateShare(s);
 }
 
+/** 次の相手とトーナメントの進み具合。justWonCup なら7つ全部を埋めて見せる。 */
+export function renderOpponent(streak: number, justWonCup = false): void {
+  el('oppName').textContent = opponentOf(streak);
+  el('oppRate').textContent = `R ${opponentRating(streak)}`;
+  const done = justWonCup ? ROUNDS : streak % ROUNDS;
+  el('roundTxt').textContent = justWonCup ? '優勝!!' : `第${roundOf(streak)}ラウンド`;
+  el('rounds').innerHTML = Array.from({ length: ROUNDS }, (_, i) => {
+    const cls = [i < done ? 'done' : '', !justWonCup && i === done ? 'cur' : '', i === ROUNDS - 1 ? 'cup' : ''].join(' ').trim();
+    return `<li class="${cls}"></li>`;
+  }).join('');
+}
+
+function setPressed(b: HTMLButtonElement, on: boolean, html: string): void {
+  b.setAttribute('aria-pressed', String(on));
+  b.innerHTML = html;
+}
+
+export function flash(id: 'stBest' | 'stRate'): void {
+  restartAnim(el(id), 'flash');
+}
+
+/* ---------- スキン ---------- */
 let onSkin: (id: SkinId) => void = () => {};
 export function onSkinChoose(fn: (id: SkinId) => void): void {
   onSkin = fn;
@@ -109,88 +127,97 @@ export function onSkinChoose(fn: (id: SkinId) => void): void {
 function renderSkins(current: SkinId, best: number): void {
   dom.skins.innerHTML = SKINS.map((k) => {
     const open = k.unlockAt <= best;
-    return `<button class="skin" data-id="${k.id}" aria-pressed="${k.id === current}" ${open ? '' : 'disabled'}><i class="sw-${k.id}"></i>${k.name}<small>${open ? (k.id === current ? '使用中' : '選ぶ') : `最高${k.unlockAt}連勝`}</small></button>`;
+    const note = open ? (k.id === current ? '使用中' : '選ぶ') : `最高${k.unlockAt}連勝`;
+    return `<button class="skin" data-id="${k.id}" aria-pressed="${k.id === current}" ${open ? '' : 'disabled'}><i class="sw-${k.id}"></i>${k.name}<small>${note}</small></button>`;
   }).join('');
   dom.skins.querySelectorAll<HTMLButtonElement>('.skin').forEach((b) => {
     b.onclick = () => onSkin(b.dataset.id as SkinId);
   });
 }
 
-export function setOpponent(name: string | null): void {
-  dom.vs.textContent = name ? `VS ${name}` : '';
-}
-
-export function flashRate(): void {
-  restartAnim(el('stRate'), 'up');
-}
-
-function setPressed(b: HTMLButtonElement, on: boolean, html: string): void {
-  b.setAttribute('aria-pressed', String(on));
-  b.innerHTML = html;
-}
-
-export function flashBest(): void {
-  restartAnim(el('stBest'), 'rec');
+/* ---------- 棋譜用紙 ---------- */
+function renderLog(s: SaveData): void {
+  const ol = el('log');
+  ol.textContent = '';
+  if (!s.log.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = 'まだ対局がありません';
+    ol.append(li);
+    return;
+  }
+  for (const e of s.log) {
+    const li = document.createElement('li');
+    li.className = (e.win ? 'win' : 'lose') + (e.special ? ' special' : '');
+    li.title = e.note;
+    for (const [cls, text] of [
+      ['n', `第${e.n}局`],
+      ['m', e.moves],
+      ['r', e.win ? '勝' : '負'],
+    ]) {
+      const span = document.createElement('span');
+      span.className = cls;
+      span.textContent = text;
+      li.append(span);
+    }
+    ol.append(li);
+  }
 }
 
 function updateShare(s: SaveData): void {
-  const best = s.best;
   const title = titleOf(s.rating);
-  const crowns = best >= 20 ? '♛♛♛♛' : best >= 10 ? '♛♛♛' : best >= 5 ? '♛♛' : '♛';
+  const cups = s.trophies ? `優勝${s.trophies}回、` : '';
   const text = pick([
-    `ドパドパチェスで最高${best}連勝${crowns} 1手で終わるのに終わらない。`,
-    `${crowns} ドパドパチェス 最高${best}連勝。白を引き続ける才能。`,
-    `世界一短いチェスで${best}連勝しました${crowns}`,
-    `ドパドパチェス 称号「${title}」レート${s.rating}、最高${best}連勝${crowns}`,
+    `ドパドパチェスで最高${s.best}連勝。${cups}称号「${title}」`,
+    `世界一短いチェスで${s.best}連勝しました。${cups}レート${s.rating}`,
+    s.rookSacs ? `ドパドパチェス 最高${s.best}連勝。ルークに${s.rookSacs}回救われた` : `ドパドパチェス 最高${s.best}連勝。1手で終わるのに終わらない`,
   ]);
   const url = location.href.split('#')[0];
-  dom.share.href =
-    'https://twitter.com/intent/tweet?text=' + encodeURIComponent(`${text} #ドパドパチェス`) + '&url=' + encodeURIComponent(url);
+  dom.share.href = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(`${text} #ドパドパチェス`) + '&url=' + encodeURIComponent(url);
 }
 
-/** 盤を初期配置に戻す。自分は常に下。白の陣地は1段目。 */
+/* ---------- 盤 ---------- */
+/**
+ * 盤を初期配置に戻す。自分は常に左、相手は右。
+ * 白番なら左が a1（黒マス）右が b1（白マス）。黒番なら盤を回して左が b1、右が a1。
+ */
 export function setBoard(white: boolean): void {
-  dom.rankTop.textContent = white ? '2' : '1';
-  dom.rankBot.textContent = white ? '1' : '2';
-  // a1 は黒マス。白番なら下が a1（黒マス）、黒番なら盤を回して下が a2（白マス）。
-  dom.sqTop.className = 'sq ' + (white ? 'light' : 'dark');
-  dom.sqBot.className = 'sq ' + (white ? 'dark' : 'light');
-  dom.pBot.setAttribute('class', 'pc ' + (white ? 'w' : 'b'));
-  dom.pTop.setAttribute('class', 'pc ' + (white ? 'b' : 'w'));
-  for (const p of [dom.pTop, dom.pBot]) {
+  el('fMe').textContent = white ? 'a' : 'b';
+  el('fOpp').textContent = white ? 'b' : 'a';
+  el('rMe').textContent = '1';
+  dom.sqMe.className = 'sq ' + (white ? 'dark' : 'light');
+  dom.sqOpp.className = 'sq ' + (white ? 'light' : 'dark');
+  dom.pMe.setAttribute('class', 'pc ' + (white ? 'w' : 'b'));
+  dom.pOpp.setAttribute('class', 'pc ' + (white ? 'b' : 'w'));
+  dom.pRook.setAttribute('class', 'pc rook ' + (white ? 'w' : 'b'));
+  dom.pRook.toggleAttribute('hidden', true);
+  for (const p of [dom.pMe, dom.pOpp, dom.pRook]) {
     p.style.transform = '';
     p.style.opacity = '';
   }
-  dom.sqBot.setAttribute('aria-label', `自分の${white ? '白' : '黒'}キング`);
-  dom.sqTop.setAttribute('aria-label', `相手の${white ? '黒' : '白'}キング`);
-  setFrame(null);
+  dom.sqMe.setAttribute('aria-label', `自分の${white ? '白' : '黒'}キング`);
+  dom.sqOpp.setAttribute('aria-label', `相手の${white ? '黒' : '白'}キング`);
+  dom.board.classList.remove('win', 'cup');
 }
 
-export function setFrame(mode: 'live' | 'win' | null): void {
-  dom.frame.classList.toggle('live', mode === 'live');
-  dom.frame.classList.toggle('win', mode === 'win');
-}
-
-export function setBadge(text: string | null, cpu = false): void {
-  dom.badge.hidden = !text;
-  dom.badge.textContent = text ?? '';
-  dom.badge.classList.toggle('cpu', cpu);
-}
-
-/** 盤の下の2行。main は <b> などの強調を含むことがある（固定の文言だけを渡す）。 */
+/** 盤の下の2行。main は <b> を含むことがある（固定の文言と数値だけを渡す）。 */
 export function setStatus(main: string, sub = ''): void {
   dom.status.innerHTML = main;
   dom.sub.textContent = sub;
 }
 
-export function setGo(label: string, enabled: boolean): void {
-  dom.btnGo.textContent = label;
+export function setGo(html: string, enabled: boolean): void {
+  el('goTxt').innerHTML = html;
   dom.btnGo.disabled = !enabled;
 }
 
 export function popText(text: string): void {
   dom.pop.textContent = text;
   restartAnim(dom.pop, 'show');
+}
+
+export function boardWin(cup: boolean): void {
+  restartAnim(dom.board, cup ? 'cup' : 'win');
 }
 
 /* ---------- ポーンを握った両手 ---------- */
@@ -218,62 +245,108 @@ export function hideFists(): void {
   dom.draw.hidden = true;
 }
 
-/* ---------- 駒 ---------- */
+/* ---------- 駒の動き ---------- */
 export function selectKing(on: boolean): void {
-  dom.pBot.classList.toggle('sel', on);
-  dom.sqTop.classList.toggle('target', on);
+  dom.pMe.classList.toggle('sel', on);
+  dom.sqOpp.classList.toggle('target', on);
 }
 
 export function shakeKing(): void {
-  restartAnim(dom.pBot, 'shake');
+  restartAnim(dom.pMe, 'shake');
 }
+
+const STEP_MS = 230;
+/** 1マス分の横の距離 */
+const step = (): number => dom.sqMe.offsetWidth;
 
 /** 動く側のキングを相手のマスへ動かし、取られた側を飛ばす。終わったら done。 */
 export function animateCapture(byPlayer: boolean, done: () => void): void {
-  const mover = byPlayer ? dom.pBot : dom.pTop;
-  const victim = byPlayer ? dom.pTop : dom.pBot;
-  const h = (byPlayer ? dom.sqBot : dom.sqTop).offsetHeight;
-  mover.style.transform = `translateY(${byPlayer ? -h : h}px)`;
+  const mover = byPlayer ? dom.pMe : dom.pOpp;
+  const victim = byPlayer ? dom.pOpp : dom.pMe;
+  mover.style.transform = `translateX(${byPlayer ? step() : -step()}px)`;
   victim.classList.add('taken');
   setTimeout(() => {
     victim.classList.remove('taken');
     victim.style.opacity = '0';
     done();
-  }, 230);
+  }, STEP_MS);
 }
 
-/* ---------- メニュー（ボトムシート） ---------- */
-export function setSheet(open: boolean): void {
-  dom.sheet.classList.toggle('open', open);
-  dom.handle.setAttribute('aria-expanded', String(open));
-  el('handleArrow').textContent = open ? '▼' : '▲';
-  measureSheet();
+/**
+ * THE ROOOOK!!：自分のキングが脇へよけ、ルークが自分のマスへ飛び込む（onLanded）。
+ * 相手のキングがルークを取り（onTaken）、自分のキングが取り返す（done）。
+ */
+export function animateRookSac(onLanded: () => void, onTaken: () => void, done: () => void, ms: (n: number) => number): void {
+  const r = dom.pRook;
+  dom.pMe.classList.add('aside');
+  r.toggleAttribute('hidden', false);
+  restartAnim(r, 'in');
+  setTimeout(() => {
+    onLanded();
+    restartAnim(document.body, 'shake');
+    setTimeout(() => {
+      // 相手のキングがルークに食いつく
+      dom.pOpp.style.transform = `translateX(${-step()}px)`;
+      r.classList.add('taken');
+      setTimeout(() => {
+        r.toggleAttribute('hidden', true);
+        r.classList.remove('taken', 'in');
+        onTaken();
+        setTimeout(() => {
+          // 自分のキングが取り返す
+          dom.pMe.classList.remove('aside');
+          // 相手のキングは位置を inline で持っているので、飛ばす動きも inline で指定する
+          dom.pOpp.style.transform = `translate(${-step() * 0.6}px, -140%) rotate(220deg) scale(.4)`;
+          dom.pOpp.classList.add('taken');
+          setTimeout(() => {
+            dom.pOpp.classList.remove('taken');
+            dom.pOpp.style.opacity = '0';
+            done();
+          }, STEP_MS);
+        }, ms(500));
+      }, STEP_MS);
+    }, ms(900));
+  }, 450);
 }
 
-export const sheetOpen = (): boolean => dom.sheet.classList.contains('open');
-
-/** 閉じたメニューの高さを測り、盤の大きさと下の余白に反映する */
-export function measureSheet(): void {
-  const body = el('sheetBody');
-  // 開閉アニメーション中でも正しく測れるよう、伸び縮みする中身の高さは常に引く
-  const closedH = dom.sheet.offsetHeight - body.offsetHeight;
-  document.documentElement.style.setProperty('--sheet-h', `${Math.round(closedH)}px`);
-  fitBoard(closedH);
+/* ---------- チェスクロック ---------- */
+export function setClock(me: string, opp: string, active: 'me' | 'opp' | null, danger = false): void {
+  dom.clkMe.textContent = me;
+  dom.clkOpp.textContent = opp;
+  dom.faceMe.classList.toggle('active', active === 'me');
+  dom.faceOpp.classList.toggle('active', active === 'opp');
+  dom.faceMe.classList.toggle('danger', danger);
 }
 
-/** 画面の高さと幅に合わせてマスの大きさを決める（70〜210px） */
-function fitBoard(sheetH: number): void {
-  const top = document.querySelector<HTMLElement>('.top')?.offsetHeight ?? 70;
-  const statusH = 70;
-  const byH = (innerHeight - top - statusH - sheetH - 18 - 24 - 34) / 2;
-  const statsW = document.querySelector<HTMLElement>('.stats')?.offsetWidth || 112;
-  const byW = Math.min(innerWidth, 480) - 32 - 16 - statsW - 24 - 10;
-  const cell = Math.round(Math.max(70, Math.min(210, byH, byW)));
-  document.documentElement.style.setProperty('--cell', `${cell}px`);
+export function setClockLabel(text: string): void {
+  el('clkMeLabel').textContent = text;
 }
 
-export function banner(text: string): void {
+export function flagFall(on: boolean): void {
+  dom.faceMe.classList.toggle('fell', on);
+}
+
+/* ---------- 盤の大きさ ---------- */
+/** 画面の幅と高さに合わせてマスの大きさを決める（80〜220px） */
+export function fitBoard(): void {
+  const root = document.documentElement;
+  const cell = parseFloat(getComputedStyle(root).getPropertyValue('--cell')) || 150;
+  const boardH = dom.boardWrap.offsetHeight;
+  // 盤以外の対局台の高さ。モードのスイッチは画面の下にはみ出してもよいので数えない
+  const modesH = document.querySelector<HTMLElement>('.modes')?.offsetHeight ?? 0;
+  const othersH = dom.table.offsetHeight - boardH - modesH;
+  const topH = document.querySelector<HTMLElement>('.top')?.offsetHeight ?? 56;
+  // 盤の枠と余白（マス以外の部分）
+  const extraH = boardH - cell;
+  const byH = innerHeight - topH - othersH - extraH - 16;
+  const byW = (dom.table.clientWidth - 28 - 20) / 2;
+  const next = Math.round(Math.max(80, Math.min(220, byH, byW)));
+  root.style.setProperty('--cell', `${next}px`);
+}
+
+export function banner(text: string, rook = false): void {
   dom.banner.textContent = text;
+  dom.banner.classList.toggle('rook', rook);
   restartAnim(dom.banner, 'show');
 }
 
