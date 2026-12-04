@@ -153,7 +153,7 @@ function renderLog(s: SaveData): void {
     li.title = `棋譜 ${e.moves}`;
     for (const [cls, text] of [
       ['n', `第${e.n}局`],
-      [`c ${d.white ? 'cw' : 'cb'}`, d.white ? '白' : '黒'],
+      [`c ${d.first ? 'cw' : 'cb'}`, d.first ? '先' : '後'],
       ['m', d.text],
       ['t', d.extra],
       ['r', e.win ? '勝' : '負'],
@@ -169,14 +169,14 @@ function renderLog(s: SaveData): void {
 
 /**
  * 棋譜用紙の1行を、記号ではなく何が起きたかの言葉にする。
- * 先手はいつも白なので、棋譜と勝ち負けから自分の色と結果がわかる（前の版の記録にも使える）。
+ * 棋譜と勝ち負けから、先手だったか後手だったかもわかる（前の版の記録にも使える）。
  */
-function describe(e: LogEntry): { white: boolean; text: string; extra: string } {
+function describe(e: LogEntry): { first: boolean; text: string; extra: string } {
   const sec = e.note.match(/[\d.]+秒/)?.[0] ?? (e.note === 'エンジン' ? 'エンジン' : '');
-  if (e.moves.includes('??')) return { white: false, text: 'ルーク捨てで逆転', extra: '' };
-  if (e.moves === '時間切れ') return { white: true, text: '時間切れ', extra: e.note.replace('持ち時間', '') };
-  if (e.win) return { white: true, text: '即詰み', extra: sec };
-  return { white: false, text: '詰まされた', extra: '' };
+  if (e.moves.includes('??')) return { first: false, text: 'ルーク捨てで逆転', extra: '' };
+  if (e.moves === '時間切れ') return { first: true, text: '時間切れ', extra: e.note.replace('持ち時間', '') };
+  if (e.win) return { first: true, text: '即詰み', extra: sec };
+  return { first: false, text: '詰まされた', extra: '' };
 }
 
 function updateShare(s: SaveData): void {
@@ -193,25 +193,25 @@ function updateShare(s: SaveData): void {
 
 /* ---------- 盤 ---------- */
 /**
- * 盤を初期配置に戻す。自分は常に左、相手は右。
- * 白番なら左が a1（黒マス）右が b1（白マス）。黒番なら盤を回して左が b1、右が a1。
+ * 盤を初期配置に戻す。あなたはいつも白で左（a1・黒マス）、相手はいつも黒で右（b1・白マス）。
+ * 先手・後手はポーンで決まるが、駒の色と盤の向きは変わらない。
  */
-export function setBoard(white: boolean): void {
-  el('fMe').textContent = white ? 'a' : 'b';
-  el('fOpp').textContent = white ? 'b' : 'a';
+export function setBoard(): void {
+  el('fMe').textContent = 'a';
+  el('fOpp').textContent = 'b';
   el('rMe').textContent = '1';
-  dom.sqMe.className = 'sq ' + (white ? 'dark' : 'light');
-  dom.sqOpp.className = 'sq ' + (white ? 'light' : 'dark');
-  dom.pMe.setAttribute('class', 'pc ' + (white ? 'w' : 'b'));
-  dom.pOpp.setAttribute('class', 'pc ' + (white ? 'b' : 'w'));
-  dom.pRook.setAttribute('class', 'pc rook ' + (white ? 'w' : 'b'));
+  dom.sqMe.className = 'sq dark';
+  dom.sqOpp.className = 'sq light';
+  dom.pMe.setAttribute('class', 'pc w');
+  dom.pOpp.setAttribute('class', 'pc b');
+  dom.pRook.setAttribute('class', 'pc rook w');
   dom.pRook.toggleAttribute('hidden', true);
   for (const p of [dom.pMe, dom.pOpp, dom.pRook]) {
     p.style.transform = '';
     p.style.opacity = '';
   }
-  dom.sqMe.setAttribute('aria-label', `自分の${white ? '白' : '黒'}キング`);
-  dom.sqOpp.setAttribute('aria-label', `相手の${white ? '黒' : '白'}キング`);
+  dom.sqMe.setAttribute('aria-label', '自分の白キング');
+  dom.sqOpp.setAttribute('aria-label', '相手の黒キング');
   dom.board.classList.remove('win', 'cup');
 }
 
@@ -247,10 +247,10 @@ export function showFists(onChoose: (hand: 0 | 1) => void): void {
   dom.draw.hidden = false;
 }
 
-/** 両手を開く。選んだ手に playerWhite の色、もう片方に逆の色。 */
-export function revealFists(chosen: 0 | 1, playerWhite: boolean): void {
+/** 両手を開く。先手なら選んだ手に白いポーン、後手なら黒いポーン。もう片方は逆の色。 */
+export function revealFists(chosen: 0 | 1, first: boolean): void {
   fists().forEach((f, i) => {
-    const w = i === chosen ? playerWhite : !playerWhite;
+    const w = i === chosen ? first : !first;
     f.className = `fist open ${w ? 'w' : 'b'}${i === chosen ? '' : ' other'}`;
     f.disabled = true;
   });

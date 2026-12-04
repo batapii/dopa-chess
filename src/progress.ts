@@ -83,7 +83,7 @@ export const opponentRating = (streak: number): number => 800 + streak * 90;
 export const blitzLimit = (streak: number): number => Math.max(700, 2500 - streak * 120);
 
 /* ---------- THE ROOOOK!! ---------- */
-/** 黒を引いたとき、ルークが助けに来る確率 */
+/** 後手になったとき、ルークが助けに来る確率 */
 export const ROOK_CHANCE = 0.12;
 /** ルークで勝ったときのレートのおまけ */
 export const ROOK_BONUS = 20;
