@@ -182,7 +182,7 @@ button { font: inherit; color: inherit; }
 .status { text-align: center; min-height: 3.4em; }
 .status p { margin: 0; }
 #status { font-weight: 900; font-size: clamp(16px, 4.4vw, 19px); text-wrap: balance; }
-#status b { color: var(--brass2); font-family: "Share Tech Mono", ui-monospace, monospace; font-size: 1.1em; }
+#status b { color: var(--brass2); }
 .status .sub { color: var(--mut); font-size: 14px; min-height: 1.5em; }
 
 /* チェスクロック */
@@ -244,7 +244,11 @@ button { font: inherit; color: inherit; }
 #log { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow-y: auto; font-size: 13px; line-height: 28px; }
 #log li { display: flex; gap: 8px; white-space: nowrap; }
 #log li .n { color: #8a7d62; width: 3.6em; flex: none; }
-#log li .m { font-family: "Share Tech Mono", ui-monospace, monospace; font-size: 14px; flex: 1; overflow: hidden; text-overflow: ellipsis; }
+#log li .c { flex: none; align-self: center; width: 22px; height: 18px; border-radius: 4px; font-size: 11px; font-weight: 900; line-height: 16px; text-align: center; border: 1px solid #1f1a14; }
+#log li .cw { background: #fffdf7; color: #1f1a14; }
+#log li .cb { background: #1f1a14; color: #f4ecd8; }
+#log li .m { flex: 1; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+#log li .t { flex: none; color: #8a7d62; font-family: "Share Tech Mono", ui-monospace, monospace; font-size: 13px; }
 #log li .r { font-weight: 900; }
 #log li.win .r { color: #16794a; } #log li.lose .r { color: #b3261e; }
 #log li.special .m { color: #8a4b00; font-weight: 900; }
