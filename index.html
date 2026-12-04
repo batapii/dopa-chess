@@ -14,7 +14,9 @@
 <meta name="apple-mobile-web-app-title" content="ドパチェス">
 <title>ドパドパチェス</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- ロゴと数字のフォントだけ読み込む。画面の表示を止めないよう、読み込みが終わってから当てる -->
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Share+Tech+Mono&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 </head>
 <body>
 <!-- 駒の絵（キング・ルーク・ポーン）と色 -->
@@ -78,12 +80,12 @@
       <div class="board" id="board">
         <button class="sq dark" id="sqMe" aria-label="自分の白キング">
           <span class="coord f" id="fMe">a</span><span class="coord r" id="rMe">1</span>
-          <svg class="pc w" id="pMe" viewBox="0 0 100 124"><use href="#king"/></svg>
-          <svg class="pc w rook" id="pRook" viewBox="0 0 100 124" hidden><use href="#rook"/></svg>
+          <svg class="pc w" id="pMe" viewBox="0 0 100 124"><use class="sh" href="#king" y="4"/><use href="#king"/></svg>
+          <svg class="pc w rook" id="pRook" viewBox="0 0 100 124" hidden><use class="sh" href="#rook" y="4"/><use href="#rook"/></svg>
         </button>
         <button class="sq light" id="sqOpp" aria-label="相手の黒キング">
           <span class="coord f" id="fOpp">b</span>
-          <svg class="pc b" id="pOpp" viewBox="0 0 100 124"><use href="#king"/></svg>
+          <svg class="pc b" id="pOpp" viewBox="0 0 100 124"><use class="sh" href="#king" y="4"/><use href="#king"/></svg>
         </button>
         <div class="draw" id="draw" hidden>
           <p class="drawTxt">どっちの手に白？</p>

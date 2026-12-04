@@ -84,13 +84,13 @@ export const blitzLimit = (streak: number): number => Math.max(700, 2500 - strea
 
 /* ---------- 先手を引く確率（ドパドパ調整） ---------- */
 /**
- * 白いポーン（先手＝勝ち）を引く確率。連勝が浅いうちは気持ちよく勝てるよう高めにして、
- * 連勝が伸びるほど五分に近づける。0連勝 85% → 7連勝 60.5% → 10連勝以降 50%。
+ * 白いポーン（先手＝勝ち）を引く確率。5連勝まではほぼ勝てる 95%。
+ * そこから1勝ごとに 6% ずつ下がり、11連勝以降は 55%。
  */
-export const firstChance = (streak: number): number => Math.max(0.5, 0.85 - streak * 0.035);
+export const firstChance = (streak: number): number => (streak < 5 ? 0.95 : Math.max(0.55, 0.95 - (streak - 4) * 0.06));
 
 /* ---------- THE ROOOOK!! ---------- */
 /** 後手になったとき、ルークが助けに来る確率 */
-export const ROOK_CHANCE = 0.2;
+export const ROOK_CHANCE = 0.25;
 /** ルークで勝ったときのレートのおまけ */
 export const ROOK_BONUS = 20;
