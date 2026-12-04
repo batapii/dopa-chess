@@ -22,8 +22,8 @@ import * as ui from './ui.ts';
 export type Phase = 'idle' | 'draw' | 'reveal' | 'play' | 'cpu' | 'anim' | 'over';
 
 /** 手が自動で開くまでと、開いた手を見せる時間 */
-const DRAW_MS = 900;
-const REVEAL_MS = 600;
+const DRAW_MS = 650;
+const REVEAL_MS = 450;
 
 /**
  * 棋譜。あなたはいつも白で a1、相手はいつも黒で b1。先手・後手だけがポーンで決まる。
@@ -269,7 +269,7 @@ export class Game {
         play('capture');
         this.lose('mate');
       });
-    }, 900 + Math.random() * 900);
+    }, 600 + Math.random() * 500);
   }
 
   /** THE ROOOOK!!：後手でも、まれにあなたの白いルークが身を捨てて助けに来る */
@@ -376,7 +376,7 @@ export class Game {
     }
 
     ui.setGo('次の<br>対局へ', true);
-    this.later(this.start, cup ? 2000 : byRook ? 1600 : 1000);
+    this.later(this.start, cup ? 1800 : byRook ? 1500 : 800);
   }
 
   private lose(kind: 'mate' | 'time'): void {

@@ -78,6 +78,8 @@ dom.btnResetYes.onclick = () => {
 const fit = (): void => ui.fitBoard();
 addEventListener('resize', fit);
 document.fonts?.ready.then(fit);
+// フォントは後から読み込むので、読み込みが終わるたびに盤の大きさを合わせ直す
+document.fonts?.addEventListener('loadingdone', fit);
 
 /* 初期表示 */
 ui.renderStats(game.s);
