@@ -37,3 +37,10 @@ npm run build    # 型チェック + dist/ に出力
 | `src/particles.ts` | 勝利エフェクト（canvas） |
 | `src/storage.ts` | 記録と設定の保存（前の版からの引き継ぎ含む） |
 | `src/style.css` | 見た目 |
+
+## スマホで遊ぶ
+
+- **同じ Wi-Fi で試す**：`npm run dev` を実行すると `Network: http://192.168.x.x:5173/` が表示されるので、その URL をスマホで開く。
+- **どこからでも遊ぶ（GitHub Pages）**：`main` に push すると `.github/workflows/pages.yml` が自動で公開する。初回だけリポジトリの Settings → Pages → Source を「GitHub Actions」にする。公開先は `https://batapii.github.io/dopa-chess/`。
+- **ホーム画面に追加**：iPhone は Safari の共有ボタン →「ホーム画面に追加」、Android は Chrome のメニュー →「ホーム画面に追加」。アプリのように全画面で起動する。
+- iPhone はマナーモード（消音スイッチ）だと効果音が鳴らない。
