@@ -252,6 +252,8 @@ export class Game {
     this.later(() => {
       this.phase = 'anim';
       cancelAnimationFrame(this.raf);
+      // 相手が指したので相手のクロックを止める
+      ui.setClock(this.s.blitz ? fmt(this.limit) : '0.00', fmt(performance.now() - at), null);
       play('press');
       play('move');
       ui.animateCapture(false, () => {
@@ -334,7 +336,7 @@ export class Game {
     this.addLog({
       moves: byRook ? ROOK_MATE : MATE,
       win: true,
-      note: byRook ? 'ルーク捨てで逆転' : clock,
+      note: byRook ? '' : this.engineMoved ? 'エンジン' : formatSec(this.lastMoveMs),
       special: byRook || cup,
     });
     this.persist();
@@ -348,9 +350,9 @@ export class Game {
     ui.vibrate(40);
 
     if (byRook) {
-      ui.setStatus(`ルーク捨て!! <b>${ROOK_MATE}</b>　逆転勝ち`, `相手（白）がルークを取った隙に、あなた（黒）が取り返した`);
+      ui.setStatus('<b>ルーク捨て!!</b> 逆転勝ち', '黒番だったけど、相手がルークを取った隙に取り返した');
     } else {
-      ui.setStatus(`あなた（白）が <b>${MATE}</b>　あなたの勝ち`, clock);
+      ui.setStatus('<b>チェックメイト！</b> あなたの勝ち', `白番で先手。${clock}`);
     }
 
     // 大きな知らせは1つだけ（重なると読めないため）。ルークはもう出している。
@@ -381,7 +383,7 @@ export class Game {
     this.addLog({
       moves: kind === 'time' ? '時間切れ' : MATE,
       win: false,
-      note: kind === 'time' ? `持ち時間 ${formatSec(limit)}` : '黒を引いた',
+      note: kind === 'time' ? `持ち時間${formatSec(limit)}` : '',
       special: false,
     });
     this.persist();
@@ -389,13 +391,13 @@ export class Game {
 
     const stop = prev >= 3 ? `${prev}連勝でストップ…` : ui.pick(LOSE_NOTES);
     if (kind === 'time') ui.setStatus('時間切れ…あなたの負け', `持ち時間 ${formatSec(limit)} を使い切った。${stop}`);
-    else ui.setStatus(`相手（白）が <b>${MATE}</b>　あなたの負け`, stop);
+    else ui.setStatus('詰まされた… あなたの負け', `黒番で、相手が先に指した。${stop}`);
     ui.setGo('もう<br>一局', true);
 
     if (s.engine) {
       s.engine = false;
       this.persist();
-      ui.setStatus(`エンジン停止：${prev}連勝で負けた`, kind === 'time' ? '時間切れ' : `相手（白）が ${MATE}`);
+      ui.setStatus(`エンジン停止：${prev}連勝で負けた`, kind === 'time' ? '時間切れ' : '黒番で、相手が先に指した');
     }
   }
 

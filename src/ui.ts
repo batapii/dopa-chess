@@ -1,6 +1,6 @@
 /** 画面の部品と、表示を変える関数。ゲームの進行は持たない。 */
 import { formatSec, opponentOf, opponentRating, ROUNDS, roundOf, SKINS, titleOf } from './progress.ts';
-import type { SaveData, SkinId } from './storage.ts';
+import type { LogEntry, SaveData, SkinId } from './storage.ts';
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
   const e = document.getElementById(id);
@@ -148,11 +148,14 @@ function renderLog(s: SaveData): void {
   }
   for (const e of s.log) {
     const li = document.createElement('li');
+    const d = describe(e);
     li.className = (e.win ? 'win' : 'lose') + (e.special ? ' special' : '');
-    li.title = e.note;
+    li.title = `棋譜 ${e.moves}`;
     for (const [cls, text] of [
       ['n', `第${e.n}局`],
-      ['m', e.moves],
+      [`c ${d.white ? 'cw' : 'cb'}`, d.white ? '白' : '黒'],
+      ['m', d.text],
+      ['t', d.extra],
       ['r', e.win ? '勝' : '負'],
     ]) {
       const span = document.createElement('span');
@@ -162,6 +165,18 @@ function renderLog(s: SaveData): void {
     }
     ol.append(li);
   }
+}
+
+/**
+ * 棋譜用紙の1行を、記号ではなく何が起きたかの言葉にする。
+ * 先手はいつも白なので、棋譜と勝ち負けから自分の色と結果がわかる（前の版の記録にも使える）。
+ */
+function describe(e: LogEntry): { white: boolean; text: string; extra: string } {
+  const sec = e.note.match(/[\d.]+秒/)?.[0] ?? (e.note === 'エンジン' ? 'エンジン' : '');
+  if (e.moves.includes('??')) return { white: false, text: 'ルーク捨てで逆転', extra: '' };
+  if (e.moves === '時間切れ') return { white: true, text: '時間切れ', extra: e.note.replace('持ち時間', '') };
+  if (e.win) return { white: true, text: '即詰み', extra: sec };
+  return { white: false, text: '詰まされた', extra: '' };
 }
 
 function updateShare(s: SaveData): void {
