@@ -24,19 +24,24 @@ export type Phase = 'idle' | 'draw' | 'reveal' | 'play' | 'cpu' | 'anim' | 'over
 const DRAW_MS = 900;
 const REVEAL_MS = 600;
 
-/** 棋譜。先手は必ず白で、白のキングは a1、黒のキングは b1 にいる。 */
+/**
+ * 棋譜。あなたはいつも白で a1、相手はいつも黒で b1。先手・後手だけがポーンで決まる。
+ * 先手なら白が b1 を取る。後手なら黒が先に a1 を取る（黒の手なので「1…」と書く）。
+ */
 const MATE = '1. Kxb1#';
-/** ルーク：黒のルークが b1 に入り、白のキングがそれを取り、黒のキングが取り返す */
-const ROOK_MATE = '1. Kxb1?? Kxb1#';
+const LOST = '1… Kxa1#';
+/** ルーク：白のルークが a1 に飛び込み、黒のキングがそれを取り、白のキングが取り返す */
+const ROOK_MATE = '1… Kxa1?? 2. Kxa1#';
 
 const WIN_POPS = ['チェックメイト!!', '詰み!!', 'ブリリアント!!', '最短手順!!', '1–0!!', '完璧!!'];
-const LOSE_NOTES = ['黒を引いたら仕方ない。', '次こそ白を。', 'チェスは非情。', '連勝はまた積めばいい。'];
+const LOSE_NOTES = ['後手なら仕方ない。', '次こそ白いポーンを。', 'チェスは非情。', '連勝はまた積めばいい。'];
 const fmt = (ms: number): string => (Math.max(0, ms) / 1000).toFixed(2);
 
 export class Game {
   phase: Phase = 'idle';
   s: SaveData;
-  private white = true;
+  /** あなたが先手か（ポーンで決まる）。駒の色はいつも白。 */
+  private first = true;
   private rook = false;
   private selected = false;
   private timers: number[] = [];
@@ -95,10 +100,10 @@ export class Game {
 
   /** 画面を「対局前」の状態にする */
   showIdle(): void {
-    ui.setBoard(true);
+    ui.setBoard();
     ui.hideFists();
     ui.renderOpponent(this.s.streak);
-    ui.setStatus('クロックを押して対局開始', '白を引けば先手。先手なら勝ち。');
+    ui.setStatus('クロックを押して対局開始', 'あなたはいつも白。白いポーンなら先手で勝ち');
     ui.setGo('押して<br>対局開始', true);
     this.resetClock();
   }
@@ -112,19 +117,19 @@ export class Game {
     play('press');
     this.phase = 'draw';
     this.selected = false;
-    ui.setBoard(true);
+    ui.setBoard();
     ui.renderOpponent(this.s.streak);
     this.resetClock();
     ui.setGo('対局中', false);
     ui.setStatus('相手がポーンを握った…', 'どちらかの手をタップ（待つと自動で開きます）');
-    this.white = Math.random() < 0.5;
-    this.rook = !this.white && this.decideRook();
+    this.first = Math.random() < 0.5;
+    this.rook = !this.first && this.decideRook();
     ui.showFists((h) => this.choose(h));
     play('draw');
     this.later(() => this.choose(Math.random() < 0.5 ? 0 : 1), this.s.engine ? 500 : DRAW_MS);
   };
 
-  /** 黒を引いたとき、ルークが助けに来るか */
+  /** 後手になったとき、ルークが助けに来るか */
   private decideRook(): boolean {
     return Math.random() < ROOK_CHANCE;
   }
@@ -133,13 +138,16 @@ export class Game {
     if (this.phase !== 'draw') return;
     this.phase = 'reveal';
     this.clearTimers();
-    ui.revealFists(hand, this.white);
-    play(this.white ? 'revealWhite' : 'revealBlack');
-    ui.setStatus(this.white ? '<b>白</b>を引いた！あなたが先手' : '黒…相手が先手', '');
+    ui.revealFists(hand, this.first);
+    play(this.first ? 'revealWhite' : 'revealBlack');
+    ui.setStatus(
+      this.first ? '<b>白いポーン</b>！あなたが先手' : '黒いポーン…相手が先手',
+      this.first ? 'あなた（白）から指せる' : '相手（黒）が先に指す',
+    );
     this.later(() => {
       ui.hideFists();
-      ui.setBoard(this.white);
-      if (this.white) this.yourTurn();
+      ui.setBoard();
+      if (this.first) this.yourTurn();
       else if (this.rook) this.rookSac();
       else this.cpuTurn();
     }, REVEAL_MS);
@@ -263,7 +271,7 @@ export class Game {
     }, 900 + Math.random() * 900);
   }
 
-  /** THE ROOOOK!!：黒番でも、まれにルークが身を捨てて助けに来る */
+  /** THE ROOOOK!!：後手でも、まれにあなたの白いルークが身を捨てて助けに来る */
   private rookSac(): void {
     this.phase = 'anim';
     ui.setStatus('相手が考え中…', '');
@@ -273,7 +281,7 @@ export class Game {
           play('rook');
           ui.banner('THE ROOOOK!!', true);
           ui.vibrate([30, 30, 30, 30, 120]);
-          ui.setStatus('ルークが飛び込んできた!!', 'あなたのルークが身を捨てる…');
+          ui.setStatus('ルークが飛び込んできた!!', 'あなたの白いルークが身を捨てる…');
         },
         () => {
           play('capture');
@@ -350,9 +358,9 @@ export class Game {
     ui.vibrate(40);
 
     if (byRook) {
-      ui.setStatus('<b>ルーク捨て!!</b> 逆転勝ち', '黒番だったけど、相手がルークを取った隙に取り返した');
+      ui.setStatus('<b>ルーク捨て!!</b> 逆転勝ち', '後手だったけど、相手（黒）がルークを取った隙に取り返した');
     } else {
-      ui.setStatus('<b>チェックメイト！</b> あなたの勝ち', `白番で先手。${clock}`);
+      ui.setStatus('<b>チェックメイト！</b> あなたの勝ち', `先手（白）で取った。${clock}`);
     }
 
     // 大きな知らせは1つだけ（重なると読めないため）。ルークはもう出している。
@@ -381,7 +389,7 @@ export class Game {
     s.losses++;
     s.rating = clampRating(s.rating - ratingLoss);
     this.addLog({
-      moves: kind === 'time' ? '時間切れ' : MATE,
+      moves: kind === 'time' ? '時間切れ' : LOST,
       win: false,
       note: kind === 'time' ? `持ち時間${formatSec(limit)}` : '',
       special: false,
@@ -391,13 +399,13 @@ export class Game {
 
     const stop = prev >= 3 ? `${prev}連勝でストップ…` : ui.pick(LOSE_NOTES);
     if (kind === 'time') ui.setStatus('時間切れ…あなたの負け', `持ち時間 ${formatSec(limit)} を使い切った。${stop}`);
-    else ui.setStatus('詰まされた… あなたの負け', `黒番で、相手が先に指した。${stop}`);
+    else ui.setStatus('詰まされた… あなたの負け', `後手だったので、相手（黒）が先に指した。${stop}`);
     ui.setGo('もう<br>一局', true);
 
     if (s.engine) {
       s.engine = false;
       this.persist();
-      ui.setStatus(`エンジン停止：${prev}連勝で負けた`, kind === 'time' ? '時間切れ' : '黒番で、相手が先に指した');
+      ui.setStatus(`エンジン停止：${prev}連勝で負けた`, kind === 'time' ? '時間切れ' : '後手で、相手（黒）が先に指した');
     }
   }
 
