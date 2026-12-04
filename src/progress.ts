@@ -1,5 +1,5 @@
 /** ドパドパチェス独自の育成要素：レーティングと称号、対戦相手、盤のスキン。 */
-import type { SkinId } from './storage.ts';
+import type { PieceId, SkinId } from './storage.ts';
 
 /* ---------- レーティングと称号 ---------- */
 export const START_RATING = 1000;
@@ -28,20 +28,40 @@ export function titleOf(rating: number): string {
   return (TITLES.find(([min]) => rating >= min) ?? TITLES[TITLES.length - 1])[1];
 }
 
-/* ---------- 対戦相手（連勝が伸びるほど強そうになる） ---------- */
-const OPPONENTS: [number, string][] = [
-  [30, '盤の神様'],
-  [20, '伝説のグランドマスター'],
-  [15, '世界大会の常連'],
-  [10, '謎のAI「Kx-9000」'],
-  [5, '町大会の優勝者'],
-  [3, 'チェス部の部長'],
-  [0, '近所の公園のおじさん'],
+/* ---------- 対戦相手（連勝が伸びるほど強そうになる。倒すと図鑑に載る） ---------- */
+export interface Opponent {
+  /** この連勝数から出てくる */
+  min: number;
+  name: string;
+}
+
+/** 弱い順。図鑑の番号はこの並び順 */
+export const OPPONENTS: Opponent[] = [
+  { min: 0, name: '近所の公園のおじさん' },
+  { min: 1, name: '放課後の小学生' },
+  { min: 3, name: 'チェス部の部長' },
+  { min: 5, name: '町大会の優勝者' },
+  { min: 7, name: '大会の第1シード' },
+  { min: 10, name: '謎のAI「Kx-9000」' },
+  { min: 12, name: '国内チャンピオン' },
+  { min: 15, name: '世界大会の常連' },
+  { min: 20, name: '伝説のグランドマスター' },
+  { min: 25, name: '無敗の覆面棋士' },
+  { min: 30, name: '盤の神様' },
+  { min: 40, name: '未来から来たAI' },
+  { min: 50, name: 'チェスという概念' },
 ];
 
-export function opponentOf(streak: number): string {
-  return (OPPONENTS.find(([min]) => streak >= min) ?? OPPONENTS[OPPONENTS.length - 1])[1];
+/** その連勝数で戦う相手の図鑑番号 */
+export function opponentIndex(streak: number): number {
+  let i = 0;
+  OPPONENTS.forEach((o, k) => {
+    if (streak >= o.min) i = k;
+  });
+  return i;
 }
+
+export const opponentOf = (streak: number): string => OPPONENTS[opponentIndex(streak)].name;
 
 /* ---------- 盤のスキン（最高連勝で解放） ---------- */
 export interface Skin {
@@ -67,6 +87,30 @@ export function validSkin(id: string, best: number): SkinId {
 
 /** この連勝で新しく解放されたスキン（なければ null） */
 export const skinUnlockedAt = (best: number): Skin | null => SKINS.find((s) => s.unlockAt > 0 && s.unlockAt === best) ?? null;
+
+/* ---------- 駒のスキン（優勝回数で解放） ---------- */
+export interface PieceSkin {
+  id: PieceId;
+  name: string;
+  /** 必要な優勝回数 */
+  cups: number;
+}
+
+export const PIECES: PieceSkin[] = [
+  { id: 'classic', name: '木', cups: 0 },
+  { id: 'glass', name: 'ガラス', cups: 1 },
+  { id: 'ruby', name: 'ルビー', cups: 3 },
+  { id: 'gold', name: '黄金', cups: 5 },
+  { id: 'rainbow', name: '虹', cups: 10 },
+];
+
+export function validPiece(id: string, cups: number): PieceId {
+  const p = PIECES.find((k) => k.id === id);
+  return p && p.cups <= cups ? p.id : 'classic';
+}
+
+/** この優勝回数で新しく解放された駒（なければ null） */
+export const pieceUnlockedAt = (cups: number): PieceSkin | null => PIECES.find((p) => p.cups > 0 && p.cups === cups) ?? null;
 
 /* ---------- チェスクロック ---------- */
 export const formatSec = (ms: number): string => `${(ms / 1000).toFixed(2)}秒`;
@@ -94,3 +138,12 @@ export const firstChance = (streak: number): number => (streak < 5 ? 0.95 : Math
 export const ROOK_CHANCE = 0.25;
 /** ルークで勝ったときのレートのおまけ */
 export const ROOK_BONUS = 20;
+
+/* ---------- ほかのレアイベント ---------- */
+/** 後手のとき、ルークが来なければ相手が投了する確率／相手が考えすぎて時間切れになる確率 */
+export const RESIGN_CHANCE = 0.06;
+export const OPP_FLAG_CHANCE = 0.04;
+/** 先手のとき、ポーンがクイーンに昇格して代わりに詰ませる確率 */
+export const QUEEN_CHANCE = 0.05;
+/** イベントで勝ったときのレートのおまけ */
+export const EVENT_BONUS = { queen: 30, resign: 10, flag: 10 } as const;

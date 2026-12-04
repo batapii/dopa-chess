@@ -1,10 +1,32 @@
 /** 対局の進行：クロックを押す → ポーンを握る → 手が開く → 指す（指される／ルーク）→ 勝ち負け。 */
 import { bgmOff, bgmOn, ensureAudio, play } from './audio.ts';
+import {
+  addTime,
+  advanceDaily,
+  checkBadges,
+  cupPoint,
+  DAILY_REWARD,
+  ensureDaily,
+  milestone,
+  nearMiss,
+  tierOf,
+  TIER_COLORS,
+  TIER_POPS,
+  tierVibe,
+} from './extras.ts';
 import { burst } from './particles.ts';
 import {
   blitzLimit,
   clampRating,
+  EVENT_BONUS,
   formatSec,
+  OPP_FLAG_CHANCE,
+  OPPONENTS,
+  opponentIndex,
+  PIECES,
+  pieceUnlockedAt,
+  QUEEN_CHANCE,
+  RESIGN_CHANCE,
   ROOK_BONUS,
   firstChance,
   ROOK_CHANCE,
@@ -16,10 +38,14 @@ import {
   skinUnlockedAt,
   titleOf,
 } from './progress.ts';
-import { defaults, MAX_LOG, save, type LogEntry, type SaveData, type SkinId } from './storage.ts';
+import { defaults, MAX_LOG, save, type LogEntry, type PieceId, type SaveData, type SkinId } from './storage.ts';
 import * as ui from './ui.ts';
 
 export type Phase = 'idle' | 'draw' | 'reveal' | 'play' | 'cpu' | 'anim' | 'over';
+/** その局で起きるレアイベント（none はふつうの対局） */
+type Ev = 'none' | 'rook' | 'resign' | 'flag' | 'queen';
+/** どうやって勝ったか */
+type WinKind = 'move' | 'rook' | 'queen' | 'resign' | 'flag';
 
 /** 手が自動で開くまでと、開いた手を見せる時間 */
 const DRAW_MS = 650;
@@ -33,8 +59,15 @@ const MATE = '1. Kxb1#';
 const LOST = '1… Kxa1#';
 /** ルーク：白のルークが a1 に飛び込み、黒のキングがそれを取り、白のキングが取り返す */
 const ROOK_MATE = '1… Kxa1?? 2. Kxa1#';
+/** ほかのレアイベントの棋譜 */
+const NOTATION: Record<WinKind, string> = {
+  move: MATE,
+  rook: ROOK_MATE,
+  queen: '1. a8=Q Qxb1#',
+  resign: '1… 投了',
+  flag: '1… 時間切れ（黒）',
+};
 
-const WIN_POPS = ['チェックメイト!!', '詰み!!', 'ブリリアント!!', '最短手順!!', '1–0!!', '完璧!!'];
 const LOSE_NOTES = ['後手なら仕方ない。', '次こそ白いポーンを。', 'チェスは非情。', '連勝はまた積めばいい。'];
 const fmt = (ms: number): string => (Math.max(0, ms) / 1000).toFixed(2);
 
@@ -43,7 +76,7 @@ export class Game {
   s: SaveData;
   /** あなたが先手か（ポーンで決まる）。駒の色はいつも白。 */
   private first = true;
-  private rook = false;
+  private ev: Ev = 'none';
   private selected = false;
   private timers: number[] = [];
   /** 自分の番になった時刻（チェスクロック） */
@@ -62,11 +95,12 @@ export class Game {
   }
 
   get hot(): boolean {
-    return this.round >= 5 || this.s.blitz;
+    return this.s.streak >= 3 || this.s.blitz;
   }
 
+  /** BGM のテンポ。連勝が伸びるほど速くなる */
   get bpm(): number {
-    return 112 + (this.round - 1) * 6 + (this.s.blitz ? 20 : 0);
+    return 112 + Math.min(this.s.streak, 15) * 4 + (this.s.blitz ? 20 : 0);
   }
 
   private get limit(): number {
@@ -102,6 +136,7 @@ export class Game {
   /** 画面を「対局前」の状態にする */
   showIdle(): void {
     ui.setBoard();
+    ui.setTier(tierOf(this.s.streak));
     ui.hideFists();
     ui.renderOpponent(this.s.streak);
     ui.setStatus('クロックを押して対局開始', 'あなたはいつも白。白いポーンなら先手で勝ち');
@@ -122,23 +157,41 @@ export class Game {
     ui.renderOpponent(this.s.streak);
     this.resetClock();
     ui.setGo('対局中', false);
-    ui.setStatus('相手がポーンを握った…', 'どちらかの手をタップ（待つと自動で開きます）');
+    ui.setTier(tierOf(this.s.streak));
     this.first = Math.random() < firstChance(this.s.streak);
-    this.rook = !this.first && this.decideRook();
+    this.ev = this.decideRook(this.first);
     ui.showFists((h) => this.choose(h));
     play('draw');
-    this.later(() => this.choose(Math.random() < 0.5 ? 0 : 1), this.s.engine ? 500 : DRAW_MS);
+    // 優勝の1勝手前は、手が開くまでじっくり溜める（心臓の音）
+    const tense = cupPoint(this.s.streak) && !this.s.engine;
+    if (tense) {
+      ui.setTense(true);
+      ui.setStatus('<b>あと1勝で優勝…！</b>', 'どちらかの手をタップ');
+      for (let i = 0; i < 4; i++) this.later(() => play('heartbeat'), i * 600);
+    } else {
+      ui.setStatus('相手がポーンを握った…', 'どちらかの手をタップ（待つと自動で開きます）');
+    }
+    this.later(() => this.choose(Math.random() < 0.5 ? 0 : 1), this.s.engine ? 500 : tense ? 2400 : DRAW_MS);
   };
 
-  /** 後手になったとき、ルークが助けに来るか */
-  private decideRook(): boolean {
-    return Math.random() < ROOK_CHANCE;
+  /**
+   * この局のレアイベントを決める。後手ならルーク・投了・相手の時間切れ、先手ならポーン昇格。
+   * （名前はルークだけだった頃のまま。テストがこの名前で乱数を差し替える）
+   */
+  private decideRook(first: boolean): Ev {
+    const r = Math.random();
+    if (first) return r < QUEEN_CHANCE ? 'queen' : 'none';
+    if (r < ROOK_CHANCE) return 'rook';
+    if (r < ROOK_CHANCE + RESIGN_CHANCE) return 'resign';
+    if (r < ROOK_CHANCE + RESIGN_CHANCE + OPP_FLAG_CHANCE) return 'flag';
+    return 'none';
   }
 
   choose(hand: 0 | 1): void {
     if (this.phase !== 'draw') return;
     this.phase = 'reveal';
     this.clearTimers();
+    ui.setTense(false);
     ui.revealFists(hand, this.first);
     play(this.first ? 'revealWhite' : 'revealBlack');
     ui.setStatus(
@@ -148,9 +201,11 @@ export class Game {
     this.later(() => {
       ui.hideFists();
       ui.setBoard();
-      if (this.first) this.yourTurn();
-      else if (this.rook) this.rookSac();
-      else this.cpuTurn();
+      if (this.ev === 'queen') this.queenEvent();
+      else if (this.first) this.yourTurn();
+      else if (this.ev === 'rook') this.rookSac();
+      else if (this.ev === 'resign') this.resignEvent();
+      else this.cpuTurn(this.ev === 'flag');
     }, REVEAL_MS);
   }
 
@@ -158,7 +213,10 @@ export class Game {
   private yourTurn(): void {
     this.phase = 'play';
     this.engineMoved = this.s.engine;
-    ui.setStatus('キングをタップ → 光ったマスへ', this.s.blitz ? `持ち時間 ${formatSec(this.limit)}。急げ！` : 'あなたのクロックが動いています');
+    ui.setStatus(
+      this.s.oneTap ? '相手のキングをタップ！' : 'キングをタップ → 光ったマスへ',
+      this.s.blitz ? `持ち時間 ${formatSec(this.limit)}。急げ！` : 'あなたのクロックが動いています',
+    );
     this.turnAt = performance.now();
     this.tickMine();
     if (this.s.engine) this.engineMove();
@@ -206,13 +264,25 @@ export class Game {
 
   /** 自分のキングを押したとき */
   tapOwnKing(): void {
-    if (this.phase === 'play') {
+    if (this.phase === 'play' && this.s.oneTap) {
+      this.tapOpp();
+    } else if (this.phase === 'play') {
       if (this.selected) this.deselect();
       else this.select();
     } else if (this.phase === 'cpu') {
       ui.setStatus('相手の手番です！', '相手が考え中…');
       ui.shakeKing();
     }
+  }
+
+  /** 相手のキング（光ったマス）を押したとき。1タップモードなら選んでいなくても指す */
+  tapOpp(): void {
+    if (this.phase !== 'play') return;
+    if (this.s.oneTap && !this.selected) {
+      this.selected = true;
+      ui.selectKing(true);
+    }
+    this.move();
   }
 
   /** →キー：選んでいなければ選び、選んでいれば指す */
@@ -234,7 +304,7 @@ export class Game {
     play('move');
     ui.animateCapture(true, () => {
       play('capture');
-      this.win(false);
+      this.win('move');
     });
   }
 
@@ -248,9 +318,13 @@ export class Game {
   }
 
   /* ---------- 相手の番 ---------- */
-  private cpuTurn(): void {
+  private cpuTurn(flag = false): void {
     this.phase = 'cpu';
     ui.setStatus('相手が考え中…', '相手のクロックが動いています');
+    if (flag) {
+      this.oppFlagEvent();
+      return;
+    }
     const at = performance.now();
     const tick = (): void => {
       if (this.phase !== 'cpu') return;
@@ -290,19 +364,80 @@ export class Game {
         },
         () => {
           play('capture');
-          this.win(true);
+          this.win('rook');
         },
         (n) => n,
       );
     }, 600);
   }
 
+  /** ポーン昇格：先手のとき、まれにポーンがクイーンになって代わりに詰ませる */
+  private queenEvent(): void {
+    this.phase = 'anim';
+    this.engineMoved = false;
+    ui.setStatus('ポーンが走り出した…！', '');
+    ui.animateQueen(
+      () => {
+        play('queen');
+        ui.banner('QUEEN!! ポーン昇格', true);
+        ui.vibrate([30, 30, 30, 30, 120]);
+        ui.setStatus('<b>ポーンがクイーンに昇格!!</b>', 'クイーンが相手のキングを狙う');
+      },
+      () => {
+        play('capture');
+        this.win('queen');
+      },
+    );
+  }
+
+  /** 相手の投了：後手なのに、相手が指さずに投了する */
+  private resignEvent(): void {
+    this.phase = 'anim';
+    ui.setStatus('相手が考え中…', '…？');
+    this.later(() => {
+      ui.popText('投了します…');
+      play('resign');
+      ui.animateResign(() => this.win('resign'));
+    }, 700);
+  }
+
+  /** 相手の時間切れ：相手が考えすぎて、相手のクロックの旗が落ちる */
+  private oppFlagEvent(): void {
+    const at = performance.now();
+    const tick = (): void => {
+      if (this.phase !== 'cpu') return;
+      ui.setClock(this.s.blitz ? fmt(this.limit) : '0.00', fmt(performance.now() - at), 'opp', true);
+      this.raf = requestAnimationFrame(tick);
+    };
+    tick();
+    this.later(() => ui.setStatus('相手が長考している…', 'まだ指さない…'), 900);
+    this.later(() => {
+      this.phase = 'anim';
+      cancelAnimationFrame(this.raf);
+      ui.setClock(this.s.blitz ? fmt(this.limit) : '0.00', fmt(performance.now() - at), null);
+      ui.flagFallOpp();
+      play('flag');
+      ui.popText('相手の時間切れ!!');
+      this.win('flag');
+    }, 2000);
+  }
+
   /* ---------- 結果 ---------- */
-  private win(byRook: boolean): void {
+  private win(kind: WinKind): void {
     const s = this.s;
     this.phase = 'over';
+    const byRook = kind === 'rook';
+    const byMove = kind === 'move';
+    const event = !byMove;
+    // 図鑑：いま倒した相手（勝つ前の連勝数で決まる）
+    const oppNo = opponentIndex(s.streak);
+    const newDex = !s.beaten.includes(oppNo);
+    if (newDex) s.beaten.push(oppNo);
+
     s.streak++;
     s.wins++;
+    if (s.blitz) s.blitzWins++;
+    const tier = tierOf(s.streak);
     let newSkin = null;
     if (s.streak > s.best) {
       s.best = s.streak;
@@ -310,73 +445,105 @@ export class Game {
       newSkin = skinUnlockedAt(s.best);
     }
     const oldTitle = titleOf(s.rating);
-    s.rating = clampRating(s.rating + ratingGain(s.streak) * (s.blitz ? 2 : 1) + (byRook ? ROOK_BONUS : 0));
-    const newTitle = titleOf(s.rating);
+    const bonus = byRook ? ROOK_BONUS : kind === 'move' ? 0 : EVENT_BONUS[kind];
+    s.rating = clampRating(s.rating + ratingGain(s.streak) * (s.blitz ? 2 : 1) + bonus);
     ui.flash('stRate');
 
-    // 最速記録（エンジンの手とルークの勝ちは数えない）
+    // 最速記録とトップ10（自分で指して勝ったときだけ。エンジンは数えない）
+    const moveMs = byMove && !this.engineMoved ? this.lastMoveMs : 0;
     let clock = '';
     let fastestNow = false;
-    if (!byRook && !this.engineMoved) {
-      clock = `${formatSec(this.lastMoveMs)}で指した`;
-      if (!s.fastest || this.lastMoveMs < s.fastest) {
+    if (moveMs) {
+      clock = `${formatSec(moveMs)}で指した`;
+      if (!s.fastest || moveMs < s.fastest) {
         fastestNow = s.fastest > 0;
-        s.fastest = Math.round(this.lastMoveMs);
+        s.fastest = Math.round(moveMs);
         clock += '（自己ベスト）';
       } else {
         clock += `（最速 ${formatSec(s.fastest)}）`;
       }
-    } else if (!byRook) {
+      const rank = addTime(s, moveMs);
+      if (rank > 1 && rank <= 10) clock += ` トップ10の${rank}位！`;
+    } else if (byMove) {
       clock = 'エンジンが指した';
     }
 
     // トーナメント
     const cup = s.streak % ROUNDS === 0;
     let firstCup = false;
+    let newPiece = null;
     if (cup) {
       s.trophies++;
+      newPiece = pieceUnlockedAt(s.trophies);
       if (!s.blitzUnlocked) {
         s.blitzUnlocked = true;
         firstCup = true;
       }
     }
     if (byRook) s.rookSacs++;
+    if (kind === 'queen') s.queens++;
+    if (kind === 'resign') s.resigns++;
+    if (kind === 'flag') s.oppFlags++;
+
+    // 今日のお題
+    const dailyNow = advanceDaily(s, { streak: s.streak, cup, moveMs, event });
+    if (dailyNow) s.rating = clampRating(s.rating + DAILY_REWARD);
+    const newTitle = titleOf(s.rating);
+    const badges = checkBadges(s, { moveMs });
 
     this.addLog({
-      moves: byRook ? ROOK_MATE : MATE,
+      moves: NOTATION[kind],
       win: true,
-      note: byRook ? '' : this.engineMoved ? 'エンジン' : formatSec(this.lastMoveMs),
-      special: byRook || cup,
+      note: byMove ? (this.engineMoved ? 'エンジン' : formatSec(this.lastMoveMs)) : '',
+      special: event || cup,
     });
     this.persist();
 
+    // 演出：連勝の段階が上がるほど派手に
+    ui.setTier(tier);
     ui.boardWin(cup);
-    play(cup ? 'trophy' : 'win');
-    if (!byRook) ui.popText(ui.pick(WIN_POPS));
+    play(cup ? 'trophy' : 'win', tier);
+    if (byMove) ui.popText(ui.pick(TIER_POPS[tier]));
     const r = ui.dom.board.getBoundingClientRect();
-    const colors = cup ? ['#f2d58a', '#d6a84a', '#fff', '#fff6c4'] : ['#f2d58a', '#2ecc71', '#fff', '#d6a84a', '#e23b2e'];
-    burst(r.left + r.width / 2, r.top + r.height / 2, cup || s.streak >= 5, colors);
-    ui.vibrate(40);
+    const colors = cup ? ['#f2d58a', '#d6a84a', '#fff', '#fff6c4'] : TIER_COLORS[tier];
+    burst(r.left + r.width / 2, r.top + r.height / 2, cup || tier >= 2, colors);
+    if (tier >= 3 || cup) this.later(() => burst(r.left + r.width / 2, r.top + r.height / 3, true, colors), 260);
+    ui.vibrate(tierVibe(tier));
 
-    if (byRook) {
-      ui.setStatus('<b>ルーク捨て!!</b> 逆転勝ち', '後手だったけど、相手（黒）がルークを取った隙に取り返した');
-    } else {
-      ui.setStatus('<b>チェックメイト！</b> あなたの勝ち', `先手（白）で取った。${clock}`);
-    }
+    const msg: Record<WinKind, [string, string]> = {
+      move: ['<b>チェックメイト！</b> あなたの勝ち', `先手（白）で取った。${clock}`],
+      rook: ['<b>ルーク捨て!!</b> 逆転勝ち', '後手だったけど、相手（黒）がルークを取った隙に取り返した'],
+      queen: ['<b>クイーン昇格!!</b> あなたの勝ち', 'ポーンがクイーンになって詰ませた'],
+      resign: ['<b>相手が投了！</b> あなたの勝ち', '後手だったけど、相手（黒）が戦わずに投了した'],
+      flag: ['<b>相手の時間切れ！</b> あなたの勝ち', '後手だったけど、相手（黒）が考えすぎて時間切れになった'],
+    };
+    ui.setStatus(...msg[kind]);
 
-    // 大きな知らせは1つだけ（重なると読めないため）。ルークはもう出している。
+    // 大きな知らせは1つだけ（重なると読めないため）。イベントはもう出している。
     if (cup) {
       ui.renderOpponent(s.streak, true);
       ui.banner('トーナメント優勝!!');
       if (firstCup) ui.setStatus(`<b>トーナメント優勝!!</b>`, 'ブリッツが解放された（下のスイッチ）');
-    } else if (!byRook) {
+    } else if (byMove) {
+      const ms = milestone(s.streak);
       if (newTitle !== oldTitle) ui.banner(`称号「${newTitle}」!!`);
+      else if (ms) ui.banner(ms);
       else if (newSkin) ui.banner(`${newSkin.name}の盤 解放!!`);
       else if (fastestNow) ui.banner('最速更新!!');
     }
 
+    // 小さな知らせ（順番に上から出る）
+    const toasts: [string, string][] = [];
+    if (newDex) toasts.push(['図鑑に登録', `No.${String(oppNo + 1).padStart(2, '0')} ${OPPONENTS[oppNo].name}`]);
+    if (dailyNow) toasts.push(['今日のお題 達成！', `レート +${DAILY_REWARD}`]);
+    if (newPiece) toasts.push(['駒のスキン 解放', `${newPiece.name}の駒（設定から選べる）`]);
+    // 実績はまとめて1つの知らせにする（続けて出すと長く待たされるため）
+    if (badges.length) toasts.push([badges.length > 1 ? `実績解除 ×${badges.length}` : '実績解除', badges.map((b) => b.name).join('・')]);
+    if (toasts.length) this.later(() => play('badge'), 500);
+    toasts.forEach(([l, t]) => ui.toast(l, t));
+
     ui.setGo('次の<br>対局へ', true);
-    this.later(this.start, cup ? 1800 : byRook ? 1500 : 800);
+    this.later(this.start, cup ? 1800 : event ? 1500 : 800);
   }
 
   private lose(kind: 'mate' | 'time'): void {
@@ -386,6 +553,7 @@ export class Game {
     ui.vibrate([80, 40, 80]);
     const prev = s.streak;
     const limit = this.limit;
+    const near = nearMiss(prev, s.best, s.rating, s.blitz);
     s.streak = 0;
     s.losses++;
     s.rating = clampRating(s.rating - ratingLoss);
@@ -395,10 +563,14 @@ export class Game {
       note: kind === 'time' ? `持ち時間${formatSec(limit)}` : '',
       special: false,
     });
+    const badges = checkBadges(s, { moveMs: 0 });
     this.persist();
     ui.renderOpponent(s.streak);
+    ui.setTier(0);
+    if (badges.length) ui.toast(badges.length > 1 ? `実績解除 ×${badges.length}` : '実績解除', badges.map((b) => b.name).join('・'));
 
-    const stop = prev >= 3 ? `${prev}連勝でストップ…` : ui.pick(LOSE_NOTES);
+    const stop = near ?? (prev >= 3 ? `${prev}連勝でストップ…` : ui.pick(LOSE_NOTES));
+    if (near) ui.popText('惜しい!!');
     if (kind === 'time') ui.setStatus('時間切れ…あなたの負け', `持ち時間 ${formatSec(limit)} を使い切った。${stop}`);
     else ui.setStatus('詰まされた… あなたの負け', `後手だったので、相手（黒）が先に指した。${stop}`);
     ui.setGo('もう<br>一局', true);
@@ -432,6 +604,23 @@ export class Game {
     this.persist();
   }
 
+  setPiece(id: PieceId): void {
+    if ((PIECES.find((p) => p.id === id)?.cups ?? Infinity) > this.s.trophies) return;
+    this.s.piece = id;
+    this.persist();
+  }
+
+  setOneTap(on: boolean): void {
+    this.s.oneTap = on;
+    this.persist();
+  }
+
+  setVibe(on: boolean): void {
+    this.s.vibe = on;
+    this.persist();
+    if (on) ui.vibrate(30);
+  }
+
   setSound(se: boolean, bgm: boolean): void {
     this.s.se = se;
     this.s.bgm = bgm;
@@ -445,6 +634,7 @@ export class Game {
   reset(): void {
     this.clearTimers();
     this.s = defaults();
+    ensureDaily(this.s);
     save(this.s);
     bgmOff();
     this.phase = 'idle';

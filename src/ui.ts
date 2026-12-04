@@ -1,6 +1,7 @@
 /** 画面の部品と、表示を変える関数。ゲームの進行は持たない。 */
-import { formatSec, opponentOf, opponentRating, ROUNDS, roundOf, SKINS, titleOf } from './progress.ts';
-import type { LogEntry, SaveData, SkinId } from './storage.ts';
+import { BADGES, challengeOf, ensureDaily, type Tier } from './extras.ts';
+import { formatSec, OPPONENTS, opponentOf, opponentRating, PIECES, ROUNDS, roundOf, SKINS, titleOf } from './progress.ts';
+import type { LogEntry, PieceId, SaveData, SkinId } from './storage.ts';
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
   const e = document.getElementById(id);
@@ -47,6 +48,11 @@ export const dom = {
   btnResetNo: el<HTMLButtonElement>('rNo'),
   fx: el<HTMLCanvasElement>('fx'),
   banner: el('banner'),
+  toast: el('toast'),
+  shareImg: el<HTMLButtonElement>('shareImg'),
+  btnOneTap: el<HTMLButtonElement>('btnOneTap'),
+  btnVibe: el<HTMLButtonElement>('btnVibe'),
+  pieces: el('pieces'),
 };
 
 export const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -80,6 +86,9 @@ export function renderStats(s: SaveData): void {
   el('rCup').textContent = `${s.trophies}回`;
   el('rRook').textContent = `${s.rookSacs}回`;
 
+  setPressed(dom.btnOneTap, s.oneTap, `1タップで指す <b>${s.oneTap ? 'ON' : 'OFF'}</b>`);
+  setPressed(dom.btnVibe, s.vibe, `振動 <b>${s.vibe ? 'ON' : 'OFF'}</b>`);
+  vibeOn = s.vibe;
   setPressed(dom.btnSe, s.se, `効果音 <b>${s.se ? 'ON' : 'OFF'}</b>`);
   setPressed(dom.btnBgm, s.bgm, `BGM <b>${s.bgm ? 'ON' : 'OFF'}</b>`);
   const any = s.se || s.bgm;
@@ -92,9 +101,100 @@ export function renderStats(s: SaveData): void {
   el('blitzSub').textContent = s.blitzUnlocked ? '時間内に指せ。レート2倍' : 'トーナメント優勝で解放';
 
   document.body.dataset.skin = s.skin;
+  document.body.dataset.piece = s.piece;
   renderSkins(s.skin, s.best);
+  renderPieces(s.piece, s.trophies);
+  renderTop10(s.times);
+  renderBadges(s.badges);
+  renderDex(s.beaten);
+  renderDaily(s);
   renderLog(s);
   updateShare(s);
+}
+
+/* ---------- 連勝の段階（盤のオーラ） ---------- */
+export function setTier(t: Tier): void {
+  dom.board.dataset.tier = String(t);
+}
+
+/** 優勝の1勝手前の溜め（画面のふちが鼓動する） */
+export function setTense(on: boolean): void {
+  document.body.classList.toggle('tense', on);
+}
+
+/* ---------- 知らせ（実績・図鑑・お題）。重ならないよう順番に出す ---------- */
+const toasts: [string, string][] = [];
+let toasting = false;
+export function toast(label: string, text: string): void {
+  toasts.push([label, text]);
+  if (!toasting) nextToast();
+}
+function nextToast(): void {
+  const t = toasts.shift();
+  if (!t) {
+    toasting = false;
+    return;
+  }
+  toasting = true;
+  dom.toast.innerHTML = '';
+  const small = document.createElement('small');
+  small.textContent = t[0];
+  dom.toast.append(small, document.createTextNode(t[1]));
+  dom.toast.classList.add('show');
+  setTimeout(() => {
+    dom.toast.classList.remove('show');
+    setTimeout(nextToast, 250);
+  }, 1600);
+}
+
+/* ---------- 設定の中のコレクション ---------- */
+function renderTop10(times: number[]): void {
+  const ol = el('top10');
+  ol.innerHTML = times.length ? times.map((t) => `<li>${formatSec(t)}</li>`).join('') : '<li class="none">先手で自分で指して勝つと記録されます</li>';
+}
+
+function renderBadges(got: string[]): void {
+  el('badgeCount').textContent = `${got.filter((id) => BADGES.some((b) => b.id === id)).length}/${BADGES.length}`;
+  el('badges').innerHTML = BADGES.map((b) => {
+    const on = got.includes(b.id);
+    return `<div class="badge${on ? ' got' : ''}"><b>${on ? b.name : '？？？'}</b><small>${b.desc}</small></div>`;
+  }).join('');
+}
+
+function renderDex(beaten: number[]): void {
+  el('dexCount').textContent = `${beaten.filter((i) => i < OPPONENTS.length).length}/${OPPONENTS.length}`;
+  el('dex').innerHTML = OPPONENTS.map((o, i) => {
+    const on = beaten.includes(i);
+    return `<li class="${on ? 'got' : ''}"><span class="no">No.${String(i + 1).padStart(2, '0')}</span><span class="nm">${on ? o.name : '？？？'}</span><span class="at">${o.min}連勝目〜</span></li>`;
+  }).join('');
+}
+
+let onPiece: (id: PieceId) => void = () => {};
+export function onPieceChoose(fn: (id: PieceId) => void): void {
+  onPiece = fn;
+}
+
+function renderPieces(current: PieceId, cups: number): void {
+  dom.pieces.innerHTML = PIECES.map((p) => {
+    const open = p.cups <= cups;
+    const note = open ? (p.id === current ? '使用中' : '選ぶ') : `優勝${p.cups}回`;
+    return `<button class="skin" data-id="${p.id}" aria-pressed="${p.id === current}" ${open ? '' : 'disabled'}><i class="pw-${p.id}"></i>${p.name}<small>${note}</small></button>`;
+  }).join('');
+  dom.pieces.style.gridTemplateColumns = `repeat(${PIECES.length}, minmax(0, 1fr))`;
+  dom.pieces.querySelectorAll<HTMLButtonElement>('.skin').forEach((b) => {
+    b.onclick = () => onPiece(b.dataset.id as PieceId);
+  });
+}
+
+/* ---------- 今日のお題 ---------- */
+function renderDaily(s: SaveData): void {
+  ensureDaily(s);
+  const c = challengeOf(s.daily);
+  el('dailyTxt').textContent = c.text;
+  const p = Math.min(s.daily.prog, c.goal);
+  (el('dailyBar') as HTMLElement).style.width = `${(p / c.goal) * 100}%`;
+  el('dailyProg').textContent = s.daily.done ? '達成！ また明日' : `${p} / ${c.goal}`;
+  el('daily').classList.toggle('done', s.daily.done);
 }
 
 /** 次の相手とトーナメントの進み具合。justWonCup なら7つ全部を埋めて見せる。 */
@@ -174,6 +274,9 @@ function renderLog(s: SaveData): void {
 function describe(e: LogEntry): { first: boolean; text: string; extra: string } {
   const sec = e.note.match(/[\d.]+秒/)?.[0] ?? (e.note === 'エンジン' ? 'エンジン' : '');
   if (e.moves.includes('??')) return { first: false, text: 'ルーク捨てで逆転', extra: '' };
+  if (e.moves.includes('=Q')) return { first: true, text: 'クイーン昇格', extra: '' };
+  if (e.moves.includes('投了')) return { first: false, text: '相手が投了', extra: '' };
+  if (e.moves.includes('時間切れ（黒）')) return { first: false, text: '相手の時間切れ', extra: '' };
   if (e.moves === '時間切れ') return { first: true, text: '時間切れ', extra: e.note.replace('持ち時間', '') };
   if (e.win) return { first: true, text: '即詰み', extra: sec };
   return { first: false, text: '詰まされた', extra: '' };
@@ -206,6 +309,8 @@ export function setBoard(): void {
   dom.pOpp.setAttribute('class', 'pc b');
   dom.pRook.setAttribute('class', 'pc rook w');
   dom.pRook.toggleAttribute('hidden', true);
+  setExtraPiece('rook');
+  dom.faceOpp.classList.remove('oppFell');
   for (const p of [dom.pMe, dom.pOpp, dom.pRook]) {
     p.style.transform = '';
     p.style.opacity = '';
@@ -332,6 +437,47 @@ export function animateRookSac(onLanded: () => void, onTaken: () => void, done: 
   }, 450);
 }
 
+/** ルークの場所に出す駒（ルークかクイーン） */
+function setExtraPiece(kind: 'rook' | 'queen'): void {
+  dom.pRook.querySelectorAll('use').forEach((u) => u.setAttribute('href', `#${kind}`));
+}
+
+/**
+ * ポーン昇格：自分のキングが脇へよけ、クイーンが現れて（onLanded）、相手のキングを取る（done）。
+ */
+export function animateQueen(onLanded: () => void, done: () => void): void {
+  const q = dom.pRook;
+  setExtraPiece('queen');
+  dom.pMe.classList.add('aside');
+  q.toggleAttribute('hidden', false);
+  restartAnim(q, 'in');
+  setTimeout(() => {
+    onLanded();
+    setTimeout(() => {
+      front(dom.sqMe);
+      q.classList.remove('in');
+      q.style.transform = `translateX(${step()}px)`;
+      dom.pOpp.classList.add('taken');
+      setTimeout(() => {
+        dom.pOpp.classList.remove('taken');
+        dom.pOpp.style.opacity = '0';
+        done();
+      }, STEP_MS);
+    }, 700);
+  }, 450);
+}
+
+/** 相手の投了：黒のキングがゆっくり倒れる */
+export function animateResign(done: () => void): void {
+  dom.pOpp.classList.add('resign');
+  setTimeout(done, 650);
+}
+
+/** 相手の時間切れ：相手のクロックの旗が落ちる */
+export function flagFallOpp(): void {
+  dom.faceOpp.classList.add('oppFell');
+}
+
 /* ---------- チェスクロック ---------- */
 let lastClock = '';
 let lastState = '';
@@ -404,7 +550,9 @@ export function closeDialog(d: HTMLDialogElement): void {
   }
 }
 
+let vibeOn = true;
 export function vibrate(pattern: number | number[]): void {
+  if (!vibeOn) return;
   try {
     navigator.vibrate?.(pattern);
   } catch {

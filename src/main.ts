@@ -2,12 +2,18 @@ import './style.css';
 import { initAudio } from './audio.ts';
 import { Game } from './game.ts';
 import { initParticles } from './particles.ts';
-import { validSkin } from './progress.ts';
+import { ensureDaily } from './extras.ts';
+import { validPiece, validSkin } from './progress.ts';
+import { shareImage } from './share.ts';
 import { load } from './storage.ts';
 import * as ui from './ui.ts';
 
 const saved = load();
 saved.skin = validSkin(saved.skin, saved.best);
+saved.piece = validPiece(saved.piece, saved.trophies);
+// 前の版の最速記録を、トップ10の1件目として引き継ぐ
+if (!saved.times.length && saved.fastest) saved.times = [saved.fastest];
+ensureDaily(saved);
 // 前回エンジンのまま閉じても、開いた途端に勝手に始まらないようにする
 saved.engine = false;
 const game = new Game(saved);
@@ -23,7 +29,7 @@ initParticles(dom.fx);
 
 /* 盤とクロック */
 dom.sqMe.onclick = () => game.tapOwnKing();
-dom.sqOpp.onclick = () => game.move();
+dom.sqOpp.onclick = () => game.tapOpp();
 dom.btnGo.onclick = game.start;
 
 /* キーボード：Space/Enter でクロックを押す、→ で前進、Esc で選択解除 */
@@ -59,6 +65,23 @@ dom.btnBgm.onclick = () => game.setSound(game.s.se, !game.s.bgm);
 dom.chkEngine.onchange = () => game.setEngine(dom.chkEngine.checked);
 dom.chkBlitz.onchange = () => game.setBlitz(dom.chkBlitz.checked);
 ui.onSkinChoose((id) => game.setSkin(id));
+ui.onPieceChoose((id) => game.setPiece(id));
+dom.btnOneTap.onclick = () => game.setOneTap(!game.s.oneTap);
+dom.btnVibe.onclick = () => game.setVibe(!game.s.vibe);
+
+/* 画像でシェア */
+dom.shareImg.onclick = async () => {
+  dom.shareImg.disabled = true;
+  const r = await shareImage(game.s);
+  dom.shareImg.disabled = false;
+  if (r === 'downloaded') ui.toast('画像を保存しました', 'SNS に貼ってシェアしよう');
+  else if (r === 'failed') ui.toast('画像を作れませんでした', 'もう一度試してください');
+};
+
+/* 日付が変わったら今日のお題を新しくする（開きっぱなしでも） */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') ui.renderStats(game.s);
+});
 
 /* 設定 */
 dom.btnMenu.onclick = () => ui.openDialog(dom.dlgMenu);

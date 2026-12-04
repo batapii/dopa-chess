@@ -99,9 +99,12 @@ const sounds = {
     noise(t, 0.35, 0.45);
     tone(90, t, 0.4, 'sine', 0.6);
   },
-  win(t: number) {
-    const k = 1;
+  /** 勝ち。lv（連勝の段階 0〜4）が上がるほど高く、音が増える */
+  win(t: number, lv = 0) {
+    const k = 1 + lv * 0.09;
     [523, 659, 784, 1047, 1319, 1568, 2093].forEach((f, i) => tone(f * k, t + 0.05 + i * 0.055, 0.5, 'square', 0.07));
+    if (lv >= 2) [1047, 1319, 1568].forEach((f) => tone(f * k, t + 0.45, 0.6, 'triangle', 0.06));
+    if (lv >= 4) noise(t + 0.4, 0.5, 0.25);
   },
   lose(t: number) {
     [392, 330, 262, 196].forEach((f, i) => tone(f, t + i * 0.14, 0.3, 'sawtooth', 0.08));
@@ -123,6 +126,25 @@ const sounds = {
     [880, 880, 880].forEach((f, i) => tone(f, t + i * 0.12, 0.08, 'square', 0.08));
     tone(220, t + 0.4, 0.5, 'sawtooth', 0.1);
   },
+  /** 優勝の前の溜め：心臓の音 */
+  heartbeat(t: number) {
+    tone(70, t, 0.12, 'sine', 0.7);
+    tone(60, t + 0.18, 0.14, 'sine', 0.55);
+  },
+  /** 実績・図鑑・お題 */
+  badge(t: number) {
+    [1319, 1760, 2637].forEach((f, i) => tone(f, t + i * 0.07, 0.25, 'triangle', 0.09));
+  },
+  /** ポーン昇格 */
+  queen(t: number) {
+    [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, t + i * 0.08, 0.4, 'sawtooth', 0.06));
+    [523, 659, 784].forEach((f) => tone(f * 2, t + 0.45, 0.9, 'triangle', 0.07));
+  },
+  /** 相手の投了 */
+  resign(t: number) {
+    [660, 554, 440, 330].forEach((f, i) => tone(f, t + i * 0.1, 0.18, 'triangle', 0.09));
+    noise(t + 0.45, 0.12, 0.3);
+  },
   /** トーナメント優勝 */
   trophy(t: number) {
     const mel = [523, 659, 784, 1047, 784, 1047, 1319, 1568];
@@ -133,10 +155,10 @@ const sounds = {
 
 export type SoundName = keyof typeof sounds;
 
-export function play(name: SoundName): void {
+export function play(name: SoundName, lv = 0): void {
   if (!ac || !opt.se()) return;
   try {
-    sounds[name](ac.currentTime);
+    (sounds[name] as (t: number, lv?: number) => void)(ac.currentTime, lv);
   } catch {
     /* 音が鳴らなくてもゲームは続ける */
   }
