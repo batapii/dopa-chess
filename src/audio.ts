@@ -55,18 +55,25 @@ function tone(f: number, t: number, d: number, type: OscillatorType = 'square', 
   o.stop(t + d + 0.02);
 }
 
+/** ノイズの元。最初に一度だけ作り、鳴らすたびに使い回す（毎回作るとスマホで重い） */
+let noiseBuf: AudioBuffer | null = null;
+
 function noise(t: number, d: number, v = 0.3, dest?: AudioNode): void {
   if (!ac) return;
-  const buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * d), ac.sampleRate);
-  const ch = buf.getChannelData(0);
-  for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / ch.length);
+  if (!noiseBuf) {
+    noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const ch = noiseBuf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+  }
   const s = ac.createBufferSource();
   const g = ac.createGain();
-  s.buffer = buf;
-  g.gain.value = v;
+  s.buffer = noiseBuf;
+  // 音量を d 秒かけて下げる（前の版の「だんだん小さくなるノイズ」と同じ聞こえ方）
+  g.gain.setValueAtTime(v, t);
+  g.gain.linearRampToValueAtTime(0.0001, t + d);
   s.connect(g);
   g.connect(dest ?? master);
-  s.start(t);
+  s.start(t, Math.random() * (1 - Math.min(d, 0.9)), d);
 }
 
 const sounds = {
