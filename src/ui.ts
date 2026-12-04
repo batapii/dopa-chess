@@ -275,9 +275,16 @@ const STEP_MS = 230;
 const step = (): number => dom.sqMe.offsetWidth;
 
 /** 動く側のキングを相手のマスへ動かし、取られた側を飛ばす。終わったら done。 */
+/** そのマスを盤の手前に出す（もう片方は戻す） */
+function front(sq: HTMLElement): void {
+  dom.sqMe.classList.toggle('front', sq === dom.sqMe);
+  dom.sqOpp.classList.toggle('front', sq === dom.sqOpp);
+}
+
 export function animateCapture(byPlayer: boolean, done: () => void): void {
   const mover = byPlayer ? dom.pMe : dom.pOpp;
   const victim = byPlayer ? dom.pOpp : dom.pMe;
+  front(byPlayer ? dom.sqMe : dom.sqOpp);
   mover.style.transform = `translateX(${byPlayer ? step() : -step()}px)`;
   victim.classList.add('taken');
   setTimeout(() => {
@@ -301,6 +308,7 @@ export function animateRookSac(onLanded: () => void, onTaken: () => void, done: 
     restartAnim(document.body, 'shake');
     setTimeout(() => {
       // 相手のキングがルークに食いつく
+      front(dom.sqOpp);
       dom.pOpp.style.transform = `translateX(${-step()}px)`;
       r.classList.add('taken');
       setTimeout(() => {
