@@ -44,6 +44,22 @@
       <rect x="27" y="96" width="46" height="9" rx="3"/>
       <rect x="22" y="104" width="56" height="12" rx="4"/>
     </symbol>
+    <!-- 駒のスキン：ガラス・ルビー・虹 -->
+    <linearGradient id="gwGl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".5" stop-color="#cdeefe" stop-opacity=".8"/><stop offset="1" stop-color="#7fc8f0" stop-opacity=".9"/></linearGradient>
+    <linearGradient id="gbGl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6b7fa8" stop-opacity=".9"/><stop offset=".5" stop-color="#2a3a5c" stop-opacity=".85"/><stop offset="1" stop-color="#0c1428" stop-opacity=".95"/></linearGradient>
+    <linearGradient id="gwRu" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0f3"/><stop offset=".55" stop-color="#ffb3c4"/><stop offset="1" stop-color="#e05a7a"/></linearGradient>
+    <linearGradient id="gbRu" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d2324f"/><stop offset=".5" stop-color="#8a0f2a"/><stop offset="1" stop-color="#3a0010"/></linearGradient>
+    <linearGradient id="gwRb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff9a9a"/><stop offset=".25" stop-color="#ffe08a"/><stop offset=".5" stop-color="#a8f0a0"/><stop offset=".75" stop-color="#9ad4ff"/><stop offset="1" stop-color="#d8a8ff"/></linearGradient>
+    <linearGradient id="gbRb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a1f4a"/><stop offset=".33" stop-color="#2a2a7a"/><stop offset=".66" stop-color="#0f5a4a"/><stop offset="1" stop-color="#1a0f2a"/></linearGradient>
+    <symbol id="queen" viewBox="0 0 100 124">
+      <circle cx="50" cy="9" r="6"/>
+      <path d="M18 34l12 30h40l12-30-16 14-8-26-8 24-8-24-8 26z"/>
+      <circle cx="18" cy="31" r="5"/><circle cx="82" cy="31" r="5"/><circle cx="34" cy="20" r="5"/><circle cx="66" cy="20" r="5"/>
+      <rect x="30" y="63" width="40" height="8" rx="3"/>
+      <path d="M36 71l-4 27h36l-4-27z"/>
+      <rect x="27" y="96" width="46" height="9" rx="3"/>
+      <rect x="22" y="104" width="56" height="12" rx="4"/>
+    </symbol>
     <symbol id="pawn" viewBox="0 0 100 124">
       <circle cx="50" cy="30" r="17"/>
       <rect x="35" y="45" width="30" height="8" rx="3"/>
@@ -77,7 +93,8 @@
     </div>
 
     <div class="boardWrap" id="boardWrap">
-      <div class="board" id="board">
+      <div class="board" id="board" data-tier="0">
+        <div class="aura" aria-hidden="true"></div>
         <button class="sq dark" id="sqMe" aria-label="自分の白キング">
           <span class="coord f" id="fMe">a</span><span class="coord r" id="rMe">1</span>
           <svg class="pc w" id="pMe" viewBox="0 0 100 124"><use class="sh" href="#king" y="4"/><use href="#king"/></svg>
@@ -117,7 +134,16 @@
       <h2>棋譜用紙</h2>
       <ol id="log"><li class="empty">まだ対局がありません</li></ol>
     </div>
-    <a class="post" id="share" target="_blank" rel="noopener">記録を X でポスト</a>
+    <div class="daily" id="daily">
+      <div class="dHead"><span>今日のお題</span><small>達成で レート+50</small></div>
+      <strong id="dailyTxt">—</strong>
+      <div class="bar"><i id="dailyBar"></i></div>
+      <small id="dailyProg"></small>
+    </div>
+    <div class="shareRow">
+      <a class="post" id="share" target="_blank" rel="noopener">X でポスト</a>
+      <button class="post" id="shareImg">画像でシェア</button>
+    </div>
   </aside>
 </main>
 
@@ -128,6 +154,10 @@
   <p>1勝ごとに次のラウンドへ進み、7連勝でトーナメント優勝。トロフィーが増え、対戦相手もどんどん強くなります。一度優勝すると「ブリッツ」が解放されます。自分の番になってから制限時間内に指さないと時間切れ負け。勝つほど持ち時間は短くなりますが、レートの上がり幅は2倍です。</p>
   <h2>THE ROOOOK!!</h2>
   <p>後手になってもあきらめないで。ときどき、あなたの白いルークが盤に飛び込んできて自ら犠牲になります。相手のキングがルークに食いついたら、その隙にあなたのキングが取り返して逆転勝ち。</p>
+  <h2>レアイベント</h2>
+  <p>後手でも負けとは限りません。ルークのほかに、相手が投了したり、考えすぎて時間切れになったりすることがあります。先手のときは、ポーンがクイーンに昇格して代わりに詰ませることも。</p>
+  <h2>連勝の演出・今日のお題・コレクション</h2>
+  <p>3・5・7・10連勝と伸びるほど、盤のオーラ・紙吹雪・効果音・BGM が段階的に派手になり、10連勝で盤が燃えます。優勝の1勝手前では心臓の音が鳴ります。毎日変わる「今日のお題」を達成するとレートのボーナス。実績バッジ、倒した相手の図鑑、優勝回数で解放される駒のスキンも集められます。</p>
   <h2>レート・最速記録・スキン</h2>
   <p>勝つたびにレーティングが上がり、連勝が長いほど上がり幅も大きくなります。指すまでの時間はチェスクロックで計られ、最速記録が残ります。最高連勝を伸ばすと、大理石・ネオン・ゴールドの盤が解放されます。棋譜の <code>1. Kxb1#</code> は「白の1手目に、キング（K）が b1 の駒を取って（x）チェックメイト（#）」、<code>1… Kxa1#</code> は「黒が先に a1 を取った」という意味です。PCでは Space でクロックを押し、→ キーで前進、Esc で選択解除できます。</p>
 </article>
@@ -139,6 +169,12 @@
     <button class="chip" id="btnSe" aria-pressed="true">効果音 <b>ON</b></button>
     <button class="chip" id="btnBgm" aria-pressed="true">BGM <b>ON</b></button>
   </div>
+  <h4>操作</h4>
+  <div class="row2">
+    <button class="chip" id="btnOneTap" aria-pressed="false">1タップで指す <b>OFF</b></button>
+    <button class="chip" id="btnVibe" aria-pressed="true">振動 <b>ON</b></button>
+  </div>
+  <p class="fine left">1タップ：どちらかのキングを押すだけで指せる。振動は Android などの対応端末のみ（iPhone は非対応）。</p>
   <h4>あなたの記録</h4>
   <div class="records">
     <div><span>称号</span><strong id="rTitle">ビギナー</strong></div>
@@ -148,14 +184,24 @@
     <div><span>優勝</span><strong id="rCup">0回</strong></div>
     <div><span>ルーク</span><strong id="rRook">0回</strong></div>
   </div>
+  <h4>最速トップ10</h4>
+  <ol class="top10" id="top10"></ol>
+  <h4>実績 <span id="badgeCount"></span></h4>
+  <div class="badges" id="badges"></div>
+  <h4>対戦相手図鑑 <span id="dexCount"></span></h4>
+  <ol class="dex" id="dex"></ol>
   <h4>盤のスキン</h4>
   <div class="skins" id="skins"></div>
+  <h4>駒のスキン</h4>
+  <div class="skins" id="pieces"></div>
   <h4>あそびかた</h4>
   <ol class="howto">
     <li>あなたはいつも白。クロックを押すと相手がポーンを握り、白いポーンなら先手、黒いポーンなら後手</li>
     <li>先手なら自分のキング → 光ったマスの順にタップ</li>
     <li>7連勝でトーナメント優勝。優勝するとブリッツ解放</li>
-    <li>後手でも、まれに白いルークが助けに来る</li>
+    <li>後手でも、ルークが助けに来たり相手が投了したりする。先手ならポーンがクイーンに昇格することも</li>
+    <li>連勝が伸びるほど演出が派手に。10連勝で盤が燃える</li>
+    <li>今日のお題・実績・対戦相手図鑑・駒のスキンを集めよう</li>
   </ol>
   <p class="notation"><strong>棋譜の読み方</strong>　<code>1. Kxb1#</code> は「白（あなた）の1手目に、キング（K）が b1 の駒を取って（x）チェックメイト（#）」。<code>1… Kxa1#</code> は黒（相手）が先に a1 を取った負け。棋譜用紙の「先」「後」は、その局であなたが先手だったか後手だったかです。</p>
   <button class="ghost" id="btnReset">すべてリセット</button>
@@ -163,6 +209,7 @@
 </dialog>
 <dialog id="dlgReset"><h3>すべてリセット</h3><p>連勝・成績・トロフィー・棋譜・設定・解放状態を消します。</p><div class="row2"><button class="solid" id="rYes">リセットする</button><button class="ghost" id="rNo">やめる</button></div></dialog>
 <canvas id="fx"></canvas>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="banner" id="banner"></div>
 <script type="module" src="/src/main.ts"></script>
 </body>

@@ -1,5 +1,15 @@
 /** 保存する記録と設定。このブラウザの localStorage にだけ残る。 */
 export type SkinId = 'classic' | 'marble' | 'neon' | 'gold';
+export type PieceId = 'classic' | 'glass' | 'ruby' | 'gold' | 'rainbow';
+
+/** 今日のお題（日付が変わると新しいお題になる） */
+export interface Daily {
+  /** YYYY-MM-DD（端末の日付） */
+  date: string;
+  id: string;
+  prog: number;
+  done: boolean;
+}
 
 export interface LogEntry {
   /** 何局目か */
@@ -36,6 +46,27 @@ export interface SaveData {
   skin: SkinId;
   /** 棋譜用紙（新しい順、最大 MAX_LOG 件） */
   log: LogEntry[];
+  /** 駒のスキン（優勝回数で解放） */
+  piece: PieceId;
+  /** 解除した実績の id */
+  badges: string[];
+  /** 倒した対戦相手（図鑑）の番号 */
+  beaten: number[];
+  /** 指すまでの時間のトップ10（ミリ秒、速い順） */
+  times: number[];
+  /** 相手のキングをタップするだけで指す */
+  oneTap: boolean;
+  /** 振動（対応端末のみ） */
+  vibe: boolean;
+  daily: Daily;
+  /** 今日のお題を達成した回数 */
+  dailyDone: number;
+  /** レアイベントの回数 */
+  queens: number;
+  resigns: number;
+  oppFlags: number;
+  /** ブリッツでの勝ち数 */
+  blitzWins: number;
 }
 
 export const MAX_LOG = 40;
@@ -58,7 +89,27 @@ export const defaults = (): SaveData => ({
   fastest: 0,
   skin: 'classic',
   log: [],
+  piece: 'classic',
+  badges: [],
+  beaten: [],
+  times: [],
+  oneTap: false,
+  vibe: true,
+  daily: { date: '', id: '', prog: 0, done: false },
+  dailyDone: 0,
+  queens: 0,
+  resigns: 0,
+  oppFlags: 0,
+  blitzWins: 0,
 });
+
+const isStrs = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+const isNums = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => typeof x === 'number' && Number.isFinite(x));
+function isDaily(v: unknown): v is Daily {
+  if (!v || typeof v !== 'object') return false;
+  const d = v as Record<string, unknown>;
+  return typeof d.date === 'string' && typeof d.id === 'string' && typeof d.prog === 'number' && typeof d.done === 'boolean';
+}
 
 function isLog(v: unknown): v is LogEntry[] {
   return (
@@ -83,6 +134,14 @@ function merge(data: SaveData, raw: unknown): void {
   for (const k of Object.keys(data) as (keyof SaveData)[]) {
     if (k === 'log') {
       if (isLog(r.log)) data.log = r.log.slice(0, MAX_LOG);
+    } else if (k === 'badges') {
+      if (isStrs(r.badges)) data.badges = [...new Set(r.badges)];
+    } else if (k === 'beaten') {
+      if (isNums(r.beaten)) data.beaten = [...new Set(r.beaten)];
+    } else if (k === 'times') {
+      if (isNums(r.times)) data.times = r.times.filter((t) => t > 0).sort((a, b) => a - b).slice(0, 10);
+    } else if (k === 'daily') {
+      if (isDaily(r.daily)) data.daily = r.daily;
     } else if (typeof r[k] === typeof data[k]) {
       (data as unknown as Record<string, unknown>)[k] = r[k];
     }

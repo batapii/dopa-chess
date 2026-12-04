@@ -386,3 +386,95 @@ body[data-skin="gold"] .pc.b, body[data-skin="gold"] .fist.b .pawn { fill: url(#
 
 .notation { font-size: 13px; color: #c9d6cc; margin: 10px 0 0; line-height: 1.6; }
 .notation code, .about code { font-family: "Share Tech Mono", ui-monospace, monospace; color: var(--brass2); background: #0003; padding: 0 4px; border-radius: 4px; }
+
+/* ---------- 連勝のオーラ（段階が上がるほど派手。opacity だけ動かすので軽い） ---------- */
+.aura {
+  position: absolute; inset: 0; border-radius: 10px; pointer-events: none; opacity: 0;
+  transition: opacity .5s; will-change: opacity;
+}
+.board[data-tier="1"] .aura { box-shadow: 0 0 0 2px #5ad1ff88, 0 0 28px #5ad1ff77; animation: aura 2.2s ease-in-out infinite; }
+.board[data-tier="2"] .aura { box-shadow: 0 0 0 3px #c77dffaa, 0 0 36px #ff5ad188; animation: aura 1.6s ease-in-out infinite; }
+.board[data-tier="3"] .aura { box-shadow: 0 0 0 3px #ffd23fcc, 0 0 46px #ffd23f99, 0 0 90px #fff3; animation: aura 1.2s ease-in-out infinite; }
+.board[data-tier="4"] .aura { box-shadow: 0 0 0 3px #ff6a00, 0 -6px 50px #ff6a00cc, 0 -18px 90px #ff2a0099, 0 0 130px #ffd23f55; animation: fire .45s steps(3) infinite alternate; }
+@keyframes aura { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes fire { 0% { opacity: .7; } 50% { opacity: 1; } 100% { opacity: .85; } }
+
+/* 優勝の1勝手前：画面のふちが鼓動に合わせて暗くなる */
+body.tense::before {
+  content: ""; position: fixed; inset: 0; z-index: 5; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 45%, #000c 100%);
+  animation: beat .6s ease-in-out infinite; will-change: opacity;
+}
+@keyframes beat { 0%, 100% { opacity: .55; } 15% { opacity: 1; } 30% { opacity: .7; } 45% { opacity: .95; } }
+
+/* 相手の投了：キングが倒れる */
+.pc.resign { transform: rotate(78deg) translate(18%, -8%); transition: transform .6s cubic-bezier(.5, 0, .7, 1.4); }
+.face.oppFell .flag { opacity: 1; transform: none; }
+
+/* 実績・図鑑・お題の知らせ（上からすっと出る） */
+.toast {
+  position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top)); z-index: 8; pointer-events: none;
+  max-width: min(92vw, 420px); padding: 10px 16px; border-radius: 14px;
+  background: linear-gradient(#2a2010, #17110a); border: 2px solid var(--brass); color: var(--ink);
+  box-shadow: 0 12px 30px #000a; font-weight: 900; font-size: 14px; text-align: center;
+  opacity: 0; transform: translate(-50%, -140%); transition: transform .35s cubic-bezier(.3, 1.4, .5, 1), opacity .25s;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast small { display: block; color: var(--brass2); font-size: 11px; font-weight: 700; letter-spacing: .05em; }
+
+/* 今日のお題 */
+.daily {
+  border-radius: 12px; padding: 10px 12px; background: #0000002e; border: 1px solid var(--brass);
+  display: grid; gap: 4px;
+}
+.daily .dHead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.daily .dHead span { font: 400 13px/1.2 "Dela Gothic One", sans-serif; color: var(--brass2); }
+.daily .dHead small { font-size: 11px; color: var(--mut); }
+.daily strong { font-size: 15px; }
+.daily .bar { height: 8px; border-radius: 99px; background: #ffffff14; overflow: hidden; }
+.daily .bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--brass), var(--brass2)); transition: width .4s; }
+.daily > small { font-size: 12px; color: var(--mut); }
+.daily.done { border-color: #2ecc71; }
+.daily.done .bar i { background: #2ecc71; }
+.daily.done > small { color: #7ee2a8; font-weight: 900; }
+.shareRow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+button.post { font: inherit; font-weight: 900; font-size: 15px; cursor: pointer; }
+#shareImg { background: linear-gradient(#3a2a0c, #1a1206); border-color: var(--brass); color: var(--brass2); }
+
+/* 設定の中：トップ10・実績・図鑑 */
+dialog { overflow-y: auto; }
+.fine.left { text-align: left; margin-top: 6px; }
+.top10 { margin: 0; padding: 0 0 0 2em; font: 14px/1.7 "Share Tech Mono", ui-monospace, monospace; color: #dbe6de; columns: 2; }
+.top10 li::marker { color: var(--mut); }
+.top10 li:first-child { color: var(--brass2); font-weight: 700; }
+.top10 .none { list-style: none; margin-left: -2em; font-family: var(--jp); color: var(--mut); }
+.badges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.badge { border-radius: 10px; padding: 6px 4px; text-align: center; background: #ffffff08; border: 1px solid var(--line); }
+.badge b { display: block; font-size: 12px; }
+.badge small { display: block; font-size: 10px; color: var(--mut); line-height: 1.3; }
+.badge.got { background: linear-gradient(160deg, #3a2a0c, #1a1206); border-color: var(--brass); }
+.badge.got b { color: var(--brass2); }
+.badge:not(.got) b { color: var(--mut); }
+.dex { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; }
+.dex li { display: flex; gap: 8px; align-items: baseline; padding: 4px 8px; border-radius: 8px; background: #ffffff08; }
+.dex li .no { color: var(--mut); font-family: "Share Tech Mono", ui-monospace, monospace; flex: none; }
+.dex li .nm { flex: 1; font-weight: 700; }
+.dex li .at { color: var(--mut); font-size: 11px; flex: none; }
+.dex li.got .nm { color: var(--ink); }
+.dex li:not(.got) .nm { color: #ffffff55; }
+.pw-classic { background: linear-gradient(135deg, #fffdf7 50%, #2a221d 50%); }
+.pw-glass { background: linear-gradient(135deg, #cdeefe 50%, #2a3a5c 50%); }
+.pw-ruby { background: linear-gradient(135deg, #ffb3c4 50%, #8a0f2a 50%); }
+.pw-gold { background: linear-gradient(135deg, #ffd23f 50%, #4a3410 50%); }
+.pw-rainbow { background: linear-gradient(135deg, #ff9a9a, #ffe08a, #a8f0a0, #9ad4ff, #d8a8ff); }
+
+/* 駒のスキン（盤のスキンより後に書いて、色を上書きする） */
+body[data-piece="glass"] .pc.w, body[data-piece="glass"] .fist.w .pawn { fill: url(#gwGl); stroke: #2d5d7c; }
+body[data-piece="glass"] .pc.b, body[data-piece="glass"] .fist.b .pawn { fill: url(#gbGl); stroke: #050a18; }
+body[data-piece="ruby"] .pc.w, body[data-piece="ruby"] .fist.w .pawn { fill: url(#gwRu); stroke: #6a0f24; }
+body[data-piece="ruby"] .pc.b, body[data-piece="ruby"] .fist.b .pawn { fill: url(#gbRu); stroke: #1a0008; }
+body[data-piece="gold"] .pc.w, body[data-piece="gold"] .fist.w .pawn { fill: url(#gwG); stroke: #5a3d00; }
+body[data-piece="gold"] .pc.b, body[data-piece="gold"] .fist.b .pawn { fill: url(#gbG); stroke: #1a1000; }
+body[data-piece="rainbow"] .pc.w, body[data-piece="rainbow"] .fist.w .pawn { fill: url(#gwRb); stroke: #3a1a4a; }
+body[data-piece="rainbow"] .pc.b, body[data-piece="rainbow"] .fist.b .pawn { fill: url(#gbRb); stroke: #000; }
+body[data-piece]:not([data-piece="classic"]) .pc { filter: none; }
