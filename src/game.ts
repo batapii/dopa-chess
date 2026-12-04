@@ -75,7 +75,7 @@ const NOTATION: Record<WinKind, string> = {
 const LOSE_NOTES = ['後手なら仕方ない。', '次こそ白いキングを。', 'チェスは非情。', '連勝はまた積めばいい。'];
 const fmt = (ms: number): string => (Math.max(0, ms) / 1000).toFixed(2);
 /** BRILLIANT になる速さ（これ以内ならスローモーションとリプレイ） */
-const BRILLIANT_MS = 350;
+const BRILLIANT_MS = 500;
 const GOLD = ['#fff6c4', '#ffd23f', '#fff', '#f2d58a', '#d69a00'];
 /** 評価ごとの文字と色（動画にも使う） */
 const GRADES = {
@@ -706,7 +706,7 @@ export class Game {
 
   /**
    * 勝った瞬間の決め演出：カメラが寄り、集中線とフラッシュ、記号メダルと評価の文字。
-   * 自分で指したときは速さで BRILLIANT（0.35秒以内）/ GREAT（0.7秒以内）/ BEST、続けて CHECKMATE。
+   * 自分で指したときは速さで BRILLIANT（0.5秒以内）/ GREAT（0.7秒以内）/ BEST、続けて CHECKMATE。
    */
   private cinema(kind: WinKind, boss: boolean): GradeId | null {
     const toOpp = kind === 'move' || kind === 'queen';
