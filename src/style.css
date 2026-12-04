@@ -149,7 +149,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .pc.b { fill: url(#gb); stroke: #000; stroke-width: 3; }
 .pc.sel { transform: translateY(-5%) scale(1.06); }
 .pc.sel .sh { fill: #2ecc71cc !important; stroke: #2ecc7166 !important; stroke-width: 10 !important; }
-.pc.taken { transform: translate(40%, -140%) rotate(220deg) scale(.4); opacity: 0; }
+.pc.taken { transform: translate(40%, -140%) rotate(560deg) scale(.4); opacity: 0; }
 .pc.shake { animation: shake .35s; }
 @keyframes shake { 25% { transform: translateX(-8%); } 75% { transform: translateX(8%); } }
 .pc.rook[hidden] { display: none; }
@@ -565,3 +565,13 @@ body, .boardWrap { overflow-x: clip; }
   .board.cam.fOpp { transform: rotateX(18deg) scale(1.07) translateX(-4%); }
   .board.cam.fMe { transform: rotateX(18deg) scale(1.07) translateX(4%); }
 }
+
+/* 取った駒のスピン。--pos は今の位置（JS で入れる） */
+.pc.spin { animation: spin .9s linear; }
+@keyframes spin {
+  0% { transform: var(--pos) translateY(0) rotateY(0deg) scale(1); }
+  35% { transform: var(--pos) translateY(-24%) rotateY(380deg) scale(1.18); }
+  70% { transform: var(--pos) translateY(2%) rotateY(640deg) scale(.98); }
+  100% { transform: var(--pos) translateY(0) rotateY(720deg) scale(1); }
+}
+

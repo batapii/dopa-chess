@@ -457,12 +457,22 @@ function front(sq: HTMLElement): void {
   dom.sqOpp.classList.toggle('front', sq === dom.sqOpp);
 }
 
+/** 取った駒が着地と同時にクルクル回る（縦の軸で2回転しながら跳ねる） */
+function spin(pc: SVGElement): void {
+  setTimeout(() => {
+    // 回転より先に移動を効かせないと、裏返ったときに移動まで逆向きになる。今の位置をアニメに渡す
+    pc.style.setProperty('--pos', pc.style.transform || 'translate(0)');
+    restartAnim(pc, 'spin');
+  }, STEP_MS - 40);
+}
+
 export function animateCapture(byPlayer: boolean, done: () => void): void {
   const mover = byPlayer ? dom.pMe : dom.pOpp;
   const victim = byPlayer ? dom.pOpp : dom.pMe;
   front(byPlayer ? dom.sqMe : dom.sqOpp);
   mover.style.transform = `translateX(${byPlayer ? step() : -step()}px)`;
   victim.classList.add('taken');
+  spin(mover);
   setTimeout(() => {
     victim.classList.remove('taken');
     victim.style.opacity = '0';
@@ -494,8 +504,9 @@ export function animateRookSac(onLanded: () => void, onTaken: () => void, done: 
         setTimeout(() => {
           // 自分のキングが取り返す
           dom.pMe.classList.remove('aside');
+          spin(dom.pMe);
           // 相手のキングは位置を inline で持っているので、飛ばす動きも inline で指定する
-          dom.pOpp.style.transform = `translate(${-step() * 0.6}px, -140%) rotate(220deg) scale(.4)`;
+          dom.pOpp.style.transform = `translate(${-step() * 0.6}px, -140%) rotate(560deg) scale(.4)`;
           dom.pOpp.classList.add('taken');
           setTimeout(() => {
             dom.pOpp.classList.remove('taken');
@@ -529,6 +540,7 @@ export function animateQueen(onLanded: () => void, done: () => void): void {
       q.classList.remove('in');
       q.style.transform = `translateX(${step()}px)`;
       dom.pOpp.classList.add('taken');
+      spin(q);
       setTimeout(() => {
         dom.pOpp.classList.remove('taken');
         dom.pOpp.style.opacity = '0';
