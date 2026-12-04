@@ -6,6 +6,7 @@ import {
   clampRating,
   formatSec,
   ROOK_BONUS,
+  firstChance,
   ROOK_CHANCE,
   ROUNDS,
   ratingGain,
@@ -122,7 +123,7 @@ export class Game {
     this.resetClock();
     ui.setGo('対局中', false);
     ui.setStatus('相手がポーンを握った…', 'どちらかの手をタップ（待つと自動で開きます）');
-    this.first = Math.random() < 0.5;
+    this.first = Math.random() < firstChance(this.s.streak);
     this.rook = !this.first && this.decideRook();
     ui.showFists((h) => this.choose(h));
     play('draw');
