@@ -4,7 +4,8 @@ type Particle =
   | { kind: 'spark'; x: number; y: number; vx: number; vy: number; life: number; color: string }
   | { kind: 'confetti'; x: number; y: number; vx: number; vy: number; rot: number; life: number; color: string }
   | { kind: 'ring'; x: number; y: number; size: number; life: number; color: string }
-  | { kind: 'text'; x: number; y: number; text: string; life: number; color: string };
+  | { kind: 'text'; x: number; y: number; text: string; life: number; color: string }
+  | { kind: 'shard'; x: number; y: number; vx: number; vy: number; rot: number; vr: number; w: number; h: number; life: number; color: string };
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const nav = navigator as Navigator & { deviceMemory?: number };
@@ -41,7 +42,51 @@ export function initParticles(canvas: HTMLCanvasElement): void {
   addEventListener('resize', fit);
 }
 
-export function burst(x: number, y: number, big: boolean, colors: readonly string[]): void {
+/** 粒が動いていなければ動かし始める */
+function run(): void {
+  if (raf) return;
+  // 粒がないあいだは canvas を消しておく（全画面の透明な層を合成し続けないため）
+  cv.hidden = false;
+  last = performance.now();
+  raf = requestAnimationFrame(tick);
+}
+
+/** ボスの駒が粉々に砕ける：大きめの破片が回りながら落ちる */
+export function shards(x: number, y: number, colors: readonly string[]): void {
+  if (reduced || !cx) return;
+  const n = low ? 26 : 48;
+  for (let i = 0; i < n && particles.length < MAX + 60; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const v = 2 + Math.random() * 8;
+    particles.push({
+      kind: 'shard',
+      x: x + (Math.random() - 0.5) * 30,
+      y: y + (Math.random() - 0.5) * 40,
+      vx: Math.cos(a) * v,
+      vy: Math.sin(a) * v - 4,
+      rot: Math.random() * Math.PI,
+      vr: (Math.random() - 0.5) * 0.5,
+      w: 6 + Math.random() * 14,
+      h: 4 + Math.random() * 10,
+      life: 70 + Math.random() * 30,
+      color: pick(colors),
+    });
+  }
+  run();
+}
+
+/** 回っている駒のまわりに散る、少しの火の粉 */
+export function embers(x: number, y: number, colors: readonly string[]): void {
+  if (reduced || !cx) return;
+  for (let i = 0; i < (low ? 14 : 28) && particles.length < MAX; i++) {
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+    const v = 2 + Math.random() * 5;
+    particles.push({ kind: 'spark', x: x + (Math.random() - 0.5) * 40, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 26 + Math.random() * 20, color: pick(colors) });
+  }
+  run();
+}
+
+export function burst(x: number, y: number, big: boolean, colors: readonly string[], glyphs: readonly string[] = ['!!', '#', '1-0', 'Kx']): void {
   if (reduced || !cx) return;
   const k = (low ? 0.45 : 1) * (big ? 1.6 : 1);
   const add = (p: Particle) => {
@@ -65,13 +110,8 @@ export function burst(x: number, y: number, big: boolean, colors: readonly strin
     });
   }
   for (let i = 0; i < 3; i++) particles.push({ kind: 'ring', x, y, size: 10 + i * 25, life: 40, color: pick(colors) });
-  particles.push({ kind: 'text', x, y, text: pick(['!!', '#', '1-0', 'Kx']), life: 60, color: pick(colors) });
-  if (!raf) {
-    // 粒がないあいだは canvas を消しておく（全画面の透明な層を合成し続けないため）
-    cv.hidden = false;
-    last = performance.now();
-    raf = requestAnimationFrame(tick);
-  }
+  particles.push({ kind: 'text', x, y, text: pick(glyphs), life: 60, color: pick(colors) });
+  run();
 }
 
 function tick(now: number): void {
@@ -120,6 +160,23 @@ function tick(now: number): void {
         cx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
         cx.stroke();
         break;
+      case 'shard': {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 0.35 * dt;
+        p.rot += p.vr * dt;
+        const c = Math.cos(p.rot) * s;
+        const n = Math.sin(p.rot) * s;
+        cx.setTransform(c, n, -n, c, p.x * s, p.y * s);
+        cx.fillStyle = p.color;
+        cx.beginPath();
+        cx.moveTo(-p.w / 2, -p.h / 2);
+        cx.lineTo(p.w / 2, -p.h / 3);
+        cx.lineTo(0, p.h / 2);
+        cx.closePath();
+        cx.fill();
+        break;
+      }
       case 'text':
         p.y -= 1.5 * dt;
         cx.setTransform(s, 0, 0, s, 0, 0);

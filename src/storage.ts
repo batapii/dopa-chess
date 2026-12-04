@@ -1,6 +1,8 @@
 /** 保存する記録と設定。このブラウザの localStorage にだけ残る。 */
 export type SkinId = 'classic' | 'marble' | 'neon' | 'gold';
 export type PieceId = 'classic' | 'glass' | 'ruby' | 'gold' | 'rainbow';
+/** 勝ったときのエフェクト（紙吹雪・回転の光・着地の輪） */
+export type FxId = 'classic' | 'sakura' | 'thunder' | 'star' | 'galaxy';
 
 /** 今日のお題（日付が変わると新しいお題になる） */
 export interface Daily {
@@ -67,6 +69,14 @@ export interface SaveData {
   oppFlags: number;
   /** ブリッツでの勝ち数 */
   blitzWins: number;
+  /** 勝ちエフェクト（優勝回数で解放） */
+  fx: FxId;
+  /** 実況ボイス（Brilliant! / Checkmate!） */
+  voice: boolean;
+  /** フィーバータイムが来た回数 */
+  fevers: number;
+  /** ボス（優勝がかかった局の相手）を倒した回数 */
+  bosses: number;
 }
 
 export const MAX_LOG = 40;
@@ -101,6 +111,10 @@ export const defaults = (): SaveData => ({
   resigns: 0,
   oppFlags: 0,
   blitzWins: 0,
+  fx: 'classic',
+  voice: true,
+  fevers: 0,
+  bosses: 0,
 });
 
 const isStrs = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');

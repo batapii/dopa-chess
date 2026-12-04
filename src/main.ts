@@ -3,14 +3,16 @@ import { initAudio } from './audio.ts';
 import { Game } from './game.ts';
 import { initParticles } from './particles.ts';
 import { ensureDaily } from './extras.ts';
-import { validPiece, validSkin } from './progress.ts';
+import { validFx, validPiece, validSkin } from './progress.ts';
 import { shareImage } from './share.ts';
+import { canRecord, shareClip } from './video.ts';
 import { load } from './storage.ts';
 import * as ui from './ui.ts';
 
 const saved = load();
 saved.skin = validSkin(saved.skin, saved.best);
 saved.piece = validPiece(saved.piece, saved.trophies);
+saved.fx = validFx(saved.fx, saved.trophies);
 // 前の版の最速記録を、トップ10の1件目として引き継ぐ
 if (!saved.times.length && saved.fastest) saved.times = [saved.fastest];
 ensureDaily(saved);
@@ -23,7 +25,9 @@ initAudio({
   se: () => game.s.se,
   bgm: () => game.s.bgm,
   bpm: () => game.bpm,
-  hot: () => game.hot,
+  level: () => game.level,
+  boss: () => game.boss,
+  voice: () => game.s.voice,
 });
 initParticles(dom.fx);
 
@@ -31,6 +35,8 @@ initParticles(dom.fx);
 dom.sqMe.onclick = () => game.tapOwnKing();
 dom.sqOpp.onclick = () => game.tapOpp();
 dom.btnGo.onclick = game.start;
+/* リプレイ中は盤のどこを押しても飛ばせる */
+dom.board.addEventListener('click', () => game.skipReplay());
 
 /* キーボード：Space/Enter でクロックを押す、→ で前進、Esc で選択解除 */
 addEventListener('keydown', (e) => {
@@ -66,6 +72,8 @@ dom.chkEngine.onchange = () => game.setEngine(dom.chkEngine.checked);
 dom.chkBlitz.onchange = () => game.setBlitz(dom.chkBlitz.checked);
 ui.onSkinChoose((id) => game.setSkin(id));
 ui.onPieceChoose((id) => game.setPiece(id));
+ui.onFxChoose((id) => game.setFx(id));
+dom.btnVoice.onclick = () => game.setVoice(!game.s.voice);
 dom.btnOneTap.onclick = () => game.setOneTap(!game.s.oneTap);
 dom.btnVibe.onclick = () => game.setVibe(!game.s.vibe);
 
@@ -76,6 +84,24 @@ dom.shareImg.onclick = async () => {
   dom.shareImg.disabled = false;
   if (r === 'downloaded') ui.toast('画像を保存しました', 'SNS に貼ってシェアしよう');
   else if (r === 'failed') ui.toast('画像を作れませんでした', 'もう一度試してください');
+};
+
+/* 決め手を動画で保存 */
+if (!canRecord()) dom.shareVid.title = 'この端末は動画の書き出しに対応していません';
+dom.shareVid.onclick = async () => {
+  const clip = game.lastClip;
+  if (!clip) return;
+  if (!canRecord()) {
+    ui.toast('動画を作れません', 'この端末・ブラウザは動画の書き出しに非対応');
+    return;
+  }
+  dom.shareVid.disabled = true;
+  dom.shareVid.textContent = '動画を作成中…';
+  const r = await shareClip(clip);
+  dom.shareVid.textContent = '決め手を動画で保存';
+  dom.shareVid.disabled = false;
+  if (r === 'downloaded') ui.toast('動画を保存しました', 'TikTok などに載せてドパろう');
+  else if (r === 'failed') ui.toast('動画を作れませんでした', 'もう一度試してください');
 };
 
 /* 日付が変わったら今日のお題を新しくする（開きっぱなしでも） */

@@ -19,7 +19,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Share+Tech+Mono&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 </head>
 <body>
-<!-- 駒の絵（キング・ルーク・ポーン）と色 -->
+<!-- 駒の絵（キング・ルーク・クイーン）と色 -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <linearGradient id="gw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffdf7"/><stop offset=".55" stop-color="#efe4cc"/><stop offset="1" stop-color="#c9b48f"/></linearGradient>
@@ -60,13 +60,6 @@
       <rect x="27" y="96" width="46" height="9" rx="3"/>
       <rect x="22" y="104" width="56" height="12" rx="4"/>
     </symbol>
-    <symbol id="pawn" viewBox="0 0 100 124">
-      <circle cx="50" cy="30" r="17"/>
-      <rect x="35" y="45" width="30" height="8" rx="3"/>
-      <path d="M41 53c0 18-8 30-12 43h42c-4-13-12-25-12-43z"/>
-      <rect x="23" y="96" width="54" height="9" rx="3"/>
-      <rect x="19" y="104" width="62" height="12" rx="4"/>
-    </symbol>
   </defs>
 </svg>
 
@@ -94,6 +87,7 @@
 
     <div class="boardWrap" id="boardWrap">
       <div class="impact" id="impact" aria-hidden="true"></div>
+      <div class="replayTag" aria-hidden="true">REPLAY <small>タップで飛ばす</small></div>
       <div class="board" id="board" data-tier="0">
         <div class="aura" aria-hidden="true"></div>
         <button class="sq dark" id="sqMe" aria-label="自分の白キング">
@@ -110,10 +104,12 @@
         <div class="draw" id="draw" hidden>
           <p class="drawTxt">どっちの手に白？</p>
           <div class="fists">
-            <button class="fist" data-h="0" aria-label="左手"><svg class="pawn" viewBox="0 0 100 124"><use href="#pawn"/></svg></button>
-            <button class="fist" data-h="1" aria-label="右手"><svg class="pawn" viewBox="0 0 100 124"><use href="#pawn"/></svg></button>
+            <button class="fist" data-h="0" aria-label="左手"><svg class="tok" viewBox="0 0 100 124"><use href="#king"/></svg></button>
+            <button class="fist" data-h="1" aria-label="右手"><svg class="tok" viewBox="0 0 100 124"><use href="#king"/></svg></button>
           </div>
         </div>
+        <div class="shock" id="shock" aria-hidden="true"><i></i><i></i></div>
+        <div class="feverTag" id="feverTag" hidden>FEVER <b id="feverSec">10</b><small>レート×2</small></div>
         <div class="pop" id="pop"></div>
         <div class="caption" id="caption" aria-hidden="true"></div>
         <div class="label" id="label" aria-hidden="true"></div>
@@ -148,13 +144,14 @@
     <div class="shareRow">
       <a class="post" id="share" target="_blank" rel="noopener">X でポスト</a>
       <button class="post" id="shareImg">画像でシェア</button>
+      <button class="post vid" id="shareVid" disabled>決め手を動画で保存</button>
     </div>
   </aside>
 </main>
 
 <article class="about">
   <h2>ドパドパチェスとは</h2>
-  <p>盤は横に2マスだけ。a1 と b1 にキング同士が並んだ状態から始まる、いちばん短いチェスです。クロックのボタンを押すと、相手が白と黒のポーンを左右の手に隠します。あなたの駒はいつも白（左の a1）、相手はいつも黒（右の b1）。ポーンが決めるのは先手か後手かだけで、開いた手が白いポーンならあなたが先手、黒いポーンなら後手です。先手なら自分のキングをタップし、光ったマスをタップして相手のキングを取れば勝ち。後手なら相手の黒キングが先に取りに来ます。</p>
+  <p>盤は横に2マスだけ。a1 と b1 にキング同士が並んだ状態から始まる、いちばん短いチェスです。クロックのボタンを押すと、相手が白と黒のキングを左右の手に隠します。あなたの駒はいつも白（左の a1）、相手はいつも黒（右の b1）。手の中のキングが決めるのは先手か後手かだけで、開いた手が白いキングならあなたが先手、黒いキングなら後手です。先手なら自分のキングをタップし、光ったマスをタップして相手のキングを取れば勝ち。後手なら相手の黒キングが先に取りに来ます。</p>
   <h2>トーナメントとブリッツ</h2>
   <p>1勝ごとに次のラウンドへ進み、7連勝でトーナメント優勝。トロフィーが増え、対戦相手もどんどん強くなります。一度優勝すると「ブリッツ」が解放されます。自分の番になってから制限時間内に指さないと時間切れ負け。勝つほど持ち時間は短くなりますが、レートの上がり幅は2倍です。</p>
   <h2>THE ROOOOK!!</h2>
@@ -163,6 +160,8 @@
   <p>後手でも負けとは限りません。ルークのほかに、相手が投了したり、考えすぎて時間切れになったりすることがあります。先手のときは、ポーンがクイーンに昇格して代わりに詰ませることも。</p>
   <h2>連勝の演出・今日のお題・コレクション</h2>
   <p>3・5・7・10連勝と伸びるほど、盤のオーラ・紙吹雪・効果音・BGM が段階的に派手になり、10連勝で盤が燃えます。優勝の1勝手前では心臓の音が鳴ります。毎日変わる「今日のお題」を達成するとレートのボーナス。実績バッジ、倒した相手の図鑑、優勝回数で解放される駒のスキンも集められます。</p>
+  <h2>スロー・リプレイ・フィーバー・ボス戦</h2>
+  <p>0.35秒以内に指すと BRILLIANT。取る瞬間がスローモーションになり、音が止まってからドンと決まります。BRILLIANT と優勝の一局は、低い角度のカメラでリプレイが流れます（タップで飛ばせます）。ときどき「FEVER」が来て、10秒のあいだ勝つとレート2倍、演出もすべて金色に。7局目、優勝がかかった一局は相手がボスになり、盤が暗くなって専用の BGM が流れます。勝てばボスの駒は粉々です。決め手は縦長の動画にして保存でき、TikTok などにそのまま載せられます。</p>
   <h2>レート・最速記録・スキン</h2>
   <p>勝つたびにレーティングが上がり、連勝が長いほど上がり幅も大きくなります。指すまでの時間はチェスクロックで計られ、最速記録が残ります。最高連勝を伸ばすと、大理石・ネオン・ゴールドの盤が解放されます。棋譜の <code>1. Kxb1#</code> は「白の1手目に、キング（K）が b1 の駒を取って（x）チェックメイト（#）」、<code>1… Kxa1#</code> は「黒が先に a1 を取った」という意味です。PCでは Space でクロックを押し、→ キーで前進、Esc で選択解除できます。</p>
 </article>
@@ -174,6 +173,10 @@
     <button class="chip" id="btnSe" aria-pressed="true">効果音 <b>ON</b></button>
     <button class="chip" id="btnBgm" aria-pressed="true">BGM <b>ON</b></button>
   </div>
+  <div class="row2">
+    <button class="chip" id="btnVoice" aria-pressed="true">実況ボイス <b>ON</b></button>
+  </div>
+  <p class="fine left">BGM は3連勝で太鼓、7連勝でメロディ、10連勝で全部の楽器が鳴る。実況ボイスは端末の読み上げ機能を使う（効果音 OFF のときは鳴らない）。</p>
   <h4>操作</h4>
   <div class="row2">
     <button class="chip" id="btnOneTap" aria-pressed="false">1タップで指す <b>OFF</b></button>
@@ -199,13 +202,18 @@
   <div class="skins" id="skins"></div>
   <h4>駒のスキン</h4>
   <div class="skins" id="pieces"></div>
+  <h4>勝ちエフェクト</h4>
+  <div class="skins" id="fxs"></div>
+  <p class="fine left">紙吹雪の色、回転の光、着地の輪が変わる。優勝回数で解放。</p>
   <h4>あそびかた</h4>
   <ol class="howto">
-    <li>あなたはいつも白。クロックを押すと相手がポーンを握り、白いポーンなら先手、黒いポーンなら後手</li>
+    <li>あなたはいつも白。クロックを押すと相手がキングを握り、白いキングなら先手、黒いキングなら後手</li>
     <li>先手なら自分のキング → 光ったマスの順にタップ</li>
     <li>7連勝でトーナメント優勝。優勝するとブリッツ解放</li>
     <li>後手でも、ルークが助けに来たり相手が投了したりする。先手ならポーンがクイーンに昇格することも</li>
-    <li>連勝が伸びるほど演出が派手に。10連勝で盤が燃える</li>
+    <li>連勝が伸びるほど演出が派手に。10連勝で盤が燃え、キングは炎をまとって回る</li>
+    <li>0.35秒以内に指すと BRILLIANT のスローモーションとリプレイ。ときどき来る FEVER の10秒間はレート2倍</li>
+    <li>優勝がかかった7局目はボス戦。勝てばボスの駒が粉々に</li>
     <li>今日のお題・実績・対戦相手図鑑・駒のスキンを集めよう</li>
   </ol>
   <p class="notation"><strong>棋譜の読み方</strong>　<code>1. Kxb1#</code> は「白（あなた）の1手目に、キング（K）が b1 の駒を取って（x）チェックメイト（#）」。<code>1… Kxa1#</code> は黒（相手）が先に a1 を取った負け。棋譜用紙の「先」「後」は、その局であなたが先手だったか後手だったかです。</p>

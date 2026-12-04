@@ -67,6 +67,7 @@ export const BADGES: Badge[] = [
   { id: 'rook5', name: 'ルークの親友', desc: 'ルークに5回救われる', test: (s) => s.rookSacs >= 5 },
   { id: 'queen1', name: '成り上がり', desc: 'ポーンがクイーンに昇格', test: (s) => s.queens >= 1 },
   { id: 'resign1', name: '戦わずして勝つ', desc: '相手が投了する', test: (s) => s.resigns >= 1 },
+  { id: 'fever1', name: 'FEVER!!', desc: 'フィーバータイムが来る', test: (s) => s.fevers >= 1 },
   { id: 'flag1', name: '考えすぎ', desc: '相手が時間切れになる', test: (s) => s.oppFlags >= 1 },
   { id: 'fast300', name: '反射神経', desc: '0.3秒以内に指して勝つ', test: (_, c) => c.moveMs > 0 && c.moveMs <= 300 },
   { id: 'fast200', name: '光速', desc: '0.2秒以内に指して勝つ', test: (_, c) => c.moveMs > 0 && c.moveMs <= 200 },
