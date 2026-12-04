@@ -11,7 +11,6 @@ import {
   nearMiss,
   tierOf,
   TIER_COLORS,
-  TIER_POPS,
   tierVibe,
 } from './extras.ts';
 import { burst } from './particles.ts';
@@ -217,6 +216,7 @@ export class Game {
       this.s.oneTap ? '相手のキングをタップ！' : 'キングをタップ → 光ったマスへ',
       this.s.blitz ? `持ち時間 ${formatSec(this.limit)}。急げ！` : 'あなたのクロックが動いています',
     );
+    ui.caption('CHECKMATE IN 1 MOVE', cupPoint(this.s.streak) ? 'FINAL ROUND' : this.s.blitz ? 'BLITZ' : '');
     this.turnAt = performance.now();
     this.tickMine();
     if (this.s.engine) this.engineMove();
@@ -302,6 +302,8 @@ export class Game {
     this.deselect();
     play('press');
     play('move');
+    ui.caption(null);
+    ui.camera('opp');
     ui.animateCapture(true, () => {
       play('capture');
       this.win('move');
@@ -339,8 +341,13 @@ export class Game {
       ui.setClock(this.s.blitz ? fmt(this.limit) : '0.00', fmt(performance.now() - at), null);
       play('press');
       play('move');
+      ui.camera('me');
       ui.animateCapture(false, () => {
         play('capture');
+        ui.impact(true);
+        ui.mark('me', 'mate', '#');
+        ui.label('CHECKMATED', 'mate');
+        this.later(() => ui.camera(null), 900);
         this.lose('mate');
       });
     }, 600 + Math.random() * 500);
@@ -357,10 +364,15 @@ export class Game {
           ui.banner('THE ROOOOK!!', true);
           ui.vibrate([30, 30, 30, 30, 120]);
           ui.setStatus('ルークが飛び込んできた!!', 'あなたの白いルークが身を捨てる…');
+          ui.caption('SACRIFICING THE ROOK!');
+          ui.mark('me', 'brilliant', '!!');
         },
         () => {
           play('capture');
           ui.setStatus('相手のキングが食いついた！', '今だ、取り返せ！');
+          ui.caption(null);
+          ui.mark('me', 'blunder', '??');
+          ui.label('BLUNDER??', 'blunder');
         },
         () => {
           play('capture');
@@ -380,6 +392,8 @@ export class Game {
       () => {
         play('queen');
         ui.banner('QUEEN!! ポーン昇格', true);
+        ui.caption('PAWN PROMOTES!');
+        ui.mark('me', 'promo', '=Q');
         ui.vibrate([30, 30, 30, 30, 120]);
         ui.setStatus('<b>ポーンがクイーンに昇格!!</b>', 'クイーンが相手のキングを狙う');
       },
@@ -503,7 +517,7 @@ export class Game {
     ui.setTier(tier);
     ui.boardWin(cup);
     play(cup ? 'trophy' : 'win', tier);
-    if (byMove) ui.popText(ui.pick(TIER_POPS[tier]));
+    this.cinema(kind);
     const r = ui.dom.board.getBoundingClientRect();
     const colors = cup ? ['#f2d58a', '#d6a84a', '#fff', '#fff6c4'] : TIER_COLORS[tier];
     burst(r.left + r.width / 2, r.top + r.height / 2, cup || tier >= 2, colors);
@@ -520,16 +534,17 @@ export class Game {
     ui.setStatus(...msg[kind]);
 
     // 大きな知らせは1つだけ（重なると読めないため）。イベントはもう出している。
+    const bannerAt = byMove || kind === 'queen' ? 650 : 0;
     if (cup) {
       ui.renderOpponent(s.streak, true);
-      ui.banner('トーナメント優勝!!');
+      this.later(() => ui.banner('トーナメント優勝!!'), bannerAt);
       if (firstCup) ui.setStatus(`<b>トーナメント優勝!!</b>`, 'ブリッツが解放された（下のスイッチ）');
     } else if (byMove) {
       const ms = milestone(s.streak);
-      if (newTitle !== oldTitle) ui.banner(`称号「${newTitle}」!!`);
-      else if (ms) ui.banner(ms);
-      else if (newSkin) ui.banner(`${newSkin.name}の盤 解放!!`);
-      else if (fastestNow) ui.banner('最速更新!!');
+      if (newTitle !== oldTitle) this.later(() => ui.banner(`称号「${newTitle}」!!`), bannerAt);
+      else if (ms) this.later(() => ui.banner(ms), bannerAt);
+      else if (newSkin) this.later(() => ui.banner(`${newSkin.name}の盤 解放!!`), bannerAt);
+      else if (fastestNow) this.later(() => ui.banner('最速更新!!'), bannerAt);
     }
 
     // 小さな知らせ（順番に上から出る）
@@ -543,7 +558,40 @@ export class Game {
     toasts.forEach(([l, t]) => ui.toast(l, t));
 
     ui.setGo('次の<br>対局へ', true);
-    this.later(this.start, cup ? 1800 : event ? 1500 : 800);
+    this.later(this.start, cup ? 1900 : event ? 1600 : 1200);
+  }
+
+  /**
+   * 勝った瞬間の決め演出：カメラが寄り、集中線とフラッシュ、記号メダルと評価の文字。
+   * 自分で指したときは速さで BRILLIANT（0.35秒以内）/ GREAT（0.7秒以内）/ BEST、続けて CHECKMATE。
+   */
+  private cinema(kind: WinKind): void {
+    const toOpp = kind === 'move' || kind === 'queen';
+    if (kind === 'resign' || kind === 'flag') {
+      ui.impact();
+      ui.mark('opp', 'win', kind === 'resign' ? '1-0' : '0:00');
+      ui.label(kind === 'resign' ? 'RESIGNS' : 'TIME OUT', 'win');
+      return;
+    }
+    ui.camera(toOpp ? 'opp' : 'me');
+    ui.impact();
+    const side = toOpp ? 'opp' : 'me';
+    if (kind === 'move') {
+      const ms = this.engineMoved ? Infinity : this.lastMoveMs;
+      const [grade, sym, text] =
+        ms <= 350 ? (['brilliant', '!!', 'BRILLIANT!!'] as const) : ms <= 700 ? (['great', '!', 'GREAT!'] as const) : (['best', '★', 'BEST MOVE'] as const);
+      ui.mark(side, grade, sym);
+      ui.label(text, grade);
+      this.later(() => {
+        ui.mark(side, 'mate', '#');
+        ui.label('CHECKMATE', 'mate');
+        ui.impact(true);
+      }, 420);
+    } else {
+      ui.mark(side, 'mate', '#');
+      ui.label('CHECKMATE', 'mate');
+    }
+    this.later(() => ui.camera(null), 950);
   }
 
   private lose(kind: 'mate' | 'time'): void {
@@ -570,7 +618,8 @@ export class Game {
     if (badges.length) ui.toast(badges.length > 1 ? `実績解除 ×${badges.length}` : '実績解除', badges.map((b) => b.name).join('・'));
 
     const stop = near ?? (prev >= 3 ? `${prev}連勝でストップ…` : ui.pick(LOSE_NOTES));
-    if (near) ui.popText('惜しい!!');
+    // CHECKMATED の文字が消えてから出す
+    if (near) this.later(() => ui.popText('惜しい!!'), 800);
     if (kind === 'time') ui.setStatus('時間切れ…あなたの負け', `持ち時間 ${formatSec(limit)} を使い切った。${stop}`);
     else ui.setStatus('詰まされた… あなたの負け', `後手だったので、相手（黒）が先に指した。${stop}`);
     ui.setGo('もう<br>一局', true);

@@ -93,16 +93,19 @@
     </div>
 
     <div class="boardWrap" id="boardWrap">
+      <div class="impact" id="impact" aria-hidden="true"></div>
       <div class="board" id="board" data-tier="0">
         <div class="aura" aria-hidden="true"></div>
         <button class="sq dark" id="sqMe" aria-label="自分の白キング">
           <span class="coord f" id="fMe">a</span><span class="coord r" id="rMe">1</span>
           <svg class="pc w" id="pMe" viewBox="0 0 100 124"><use class="sh" href="#king" y="4"/><use href="#king"/></svg>
           <svg class="pc w rook" id="pRook" viewBox="0 0 100 124" hidden><use class="sh" href="#rook" y="4"/><use href="#rook"/></svg>
+          <span class="mark" id="markMe" aria-hidden="true"></span>
         </button>
         <button class="sq light" id="sqOpp" aria-label="相手の黒キング">
           <span class="coord f" id="fOpp">b</span>
           <svg class="pc b" id="pOpp" viewBox="0 0 100 124"><use class="sh" href="#king" y="4"/><use href="#king"/></svg>
+          <span class="mark" id="markOpp" aria-hidden="true"></span>
         </button>
         <div class="draw" id="draw" hidden>
           <p class="drawTxt">どっちの手に白？</p>
@@ -112,6 +115,8 @@
           </div>
         </div>
         <div class="pop" id="pop"></div>
+        <div class="caption" id="caption" aria-hidden="true"></div>
+        <div class="label" id="label" aria-hidden="true"></div>
       </div>
     </div>
 
@@ -210,6 +215,7 @@
 <dialog id="dlgReset"><h3>すべてリセット</h3><p>連勝・成績・トロフィー・棋譜・設定・解放状態を消します。</p><div class="row2"><button class="solid" id="rYes">リセットする</button><button class="ghost" id="rNo">やめる</button></div></dialog>
 <canvas id="fx"></canvas>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="flash" id="flash" aria-hidden="true"></div>
 <div class="banner" id="banner"></div>
 <script type="module" src="/src/main.ts"></script>
 </body>
