@@ -1,57 +1,70 @@
-/** 対局の進行：ポーンを握る → 手が開く → 指す（または指される）→ 勝ち負け。 */
+/** 対局の進行：クロックを押す → ポーンを握る → 手が開く → 指す（指される／ルーク）→ 勝ち負け。 */
 import { bgmOff, bgmOn, ensureAudio, play } from './audio.ts';
 import { burst } from './particles.ts';
-import { clampRating, formatSec, opponentOf, ratingGain, ratingLoss, skinUnlocked as skinOk, skinUnlockedAt, titleOf } from './progress.ts';
-import { defaults, save, type SaveData, type SkinId } from './storage.ts';
+import {
+  blitzLimit,
+  clampRating,
+  formatSec,
+  ROOK_BONUS,
+  ROOK_CHANCE,
+  ROUNDS,
+  ratingGain,
+  ratingLoss,
+  roundOf,
+  skinUnlocked,
+  skinUnlockedAt,
+  titleOf,
+} from './progress.ts';
+import { defaults, MAX_LOG, save, type LogEntry, type SaveData, type SkinId } from './storage.ts';
 import * as ui from './ui.ts';
 
 export type Phase = 'idle' | 'draw' | 'reveal' | 'play' | 'cpu' | 'anim' | 'over';
 
-/** 白を引く確率 */
-const WHITE_RATE = 0.5;
-const WHITE_RATE_TRUE = 0.965;
-/** 超ドパモードでの待ち時間の倍率（2.5倍速） */
-const TRUE_SPEED = 0.4;
-const FEVER_AT = 5;
-const TRUE_OFFER_EVERY = 10;
-/** オートドパはこの連勝以上で負けると止まる */
-const AUTO_STOP_AT = 10;
-/** 手が自動で開くまで（振り駒と同じくらいの約1.4秒になるよう、開いて見せる時間と合わせる） */
+/** 手が自動で開くまでと、開いた手を見せる時間 */
 const DRAW_MS = 900;
 const REVEAL_MS = 600;
 
-const WIN_POPS = ['チェックメイト!!', '詰み!!', 'ブリリアント!!', '最短手順!!', 'ドーパミン!!', '1–0!!'];
-const WIN_NOTES = [
-  'キングは隣り合えない？細かいことはいい。',
-  '相手は投了する暇もなかった。',
-  '歴史に残る最短棋譜。',
-  'グランドマスターも震える速さ。',
-  '次も白を引こう。',
-];
+/** 棋譜。先手は必ず白で、白のキングは a1、黒のキングは b1 にいる。 */
+const MATE = '1. Kxb1#';
+/** ルーク：黒のルークが b1 に入り、白のキングがそれを取り、黒のキングが取り返す */
+const ROOK_MATE = '1. Kxb1?? Kxb1#';
+
+const WIN_POPS = ['チェックメイト!!', '詰み!!', 'ブリリアント!!', '最短手順!!', '1–0!!', '完璧!!'];
 const LOSE_NOTES = ['黒を引いたら仕方ない。', '次こそ白を。', 'チェスは非情。', '連勝はまた積めばいい。'];
+const fmt = (ms: number): string => (Math.max(0, ms) / 1000).toFixed(2);
 
 export class Game {
   phase: Phase = 'idle';
   s: SaveData;
   private white = true;
+  private rook = false;
   private selected = false;
-  private offerOpen = false;
   private timers: number[] = [];
   /** 自分の番になった時刻（チェスクロック） */
   private turnAt = 0;
-  /** この手をオートで指したか（最速記録の対象外） */
-  private autoPlayed = false;
+  private lastMoveMs = 0;
+  /** この手をエンジンが指したか（最速記録の対象外） */
+  private engineMoved = false;
+  private raf = 0;
 
   constructor(s: SaveData) {
     this.s = s;
   }
 
-  get fever(): boolean {
-    return this.s.streak >= FEVER_AT || this.s.trueMode;
+  get round(): number {
+    return roundOf(this.s.streak);
+  }
+
+  get hot(): boolean {
+    return this.round >= 5 || this.s.blitz;
   }
 
   get bpm(): number {
-    return this.s.trueMode ? 168 : this.s.streak >= FEVER_AT ? 152 : 116;
+    return 112 + (this.round - 1) * 6 + (this.s.blitz ? 20 : 0);
+  }
+
+  private get limit(): number {
+    return blitzLimit(this.s.streak);
   }
 
   private persist(): void {
@@ -59,46 +72,62 @@ export class Game {
     ui.renderStats(this.s);
   }
 
-  /** 待ち時間つきで実行。超ドパモードでは短くなる。 */
-  private later(fn: () => void, ms: number, scaled = true): void {
-    this.timers.push(window.setTimeout(fn, scaled && this.s.trueMode ? ms * TRUE_SPEED : ms));
+  private later(fn: () => void, ms: number): void {
+    this.timers.push(window.setTimeout(fn, ms));
   }
 
   private clearTimers(): void {
     this.timers.forEach(clearTimeout);
     this.timers = [];
+    cancelAnimationFrame(this.raf);
+  }
+
+  private addLog(e: Omit<LogEntry, 'n'>): void {
+    this.s.log.unshift({ n: this.s.wins + this.s.losses, ...e });
+    this.s.log.length = Math.min(this.s.log.length, MAX_LOG);
+  }
+
+  private resetClock(): void {
+    ui.flagFall(false);
+    ui.setClockLabel(this.s.blitz ? 'あなた（持ち時間）' : 'あなた');
+    ui.setClock(this.s.blitz ? fmt(this.limit) : '0.00', '0.00', null);
   }
 
   /** 画面を「対局前」の状態にする */
   showIdle(): void {
     ui.setBoard(true);
-    ui.setBadge(null);
     ui.hideFists();
-    ui.setStatus('対局開始を押してね', '白を引けば先手。先手なら勝ち。');
-    ui.setGo('対局開始', true);
+    ui.renderOpponent(this.s.streak);
+    ui.setStatus('クロックを押して対局開始', '白を引けば先手。先手なら勝ち。');
+    ui.setGo('押して<br>対局開始', true);
+    this.resetClock();
   }
 
-  /** 対局開始。ボタン・キー・自動進行から呼ばれる。 */
+  /** 対局開始。クロックのボタン・キー・自動進行から呼ばれる。 */
   start = (): void => {
-    if (this.offerOpen) return;
     if (this.phase !== 'idle' && this.phase !== 'over') return;
     ensureAudio();
     bgmOn();
     this.clearTimers();
-    ui.setSheet(false);
-    ui.dom.tip.hidden = true;
+    play('press');
     this.phase = 'draw';
     this.selected = false;
     ui.setBoard(true);
-    ui.setGo('対局中…', false);
-    ui.setBadge('白黒決め中');
-    ui.setOpponent(opponentOf(this.s.streak));
-    ui.setStatus('相手がポーンを握った…', '手をタップで選べます（待つと自動で開きます）');
-    this.white = Math.random() < (this.s.trueMode ? WHITE_RATE_TRUE : WHITE_RATE);
+    ui.renderOpponent(this.s.streak);
+    this.resetClock();
+    ui.setGo('対局中', false);
+    ui.setStatus('相手がポーンを握った…', 'どちらかの手をタップ（待つと自動で開きます）');
+    this.white = Math.random() < 0.5;
+    this.rook = !this.white && this.decideRook();
     ui.showFists((h) => this.choose(h));
     play('draw');
-    this.later(() => this.choose(Math.random() < 0.5 ? 0 : 1), this.s.auto ? 500 : DRAW_MS);
+    this.later(() => this.choose(Math.random() < 0.5 ? 0 : 1), this.s.engine ? 500 : DRAW_MS);
   };
+
+  /** 黒を引いたとき、ルークが助けに来るか */
+  private decideRook(): boolean {
+    return Math.random() < ROOK_CHANCE;
+  }
 
   choose(hand: 0 | 1): void {
     if (this.phase !== 'draw') return;
@@ -106,28 +135,46 @@ export class Game {
     this.clearTimers();
     ui.revealFists(hand, this.white);
     play(this.white ? 'revealWhite' : 'revealBlack');
-    ui.setStatus(this.white ? '<b>白</b>！あなたが先手' : '黒…相手が先手', '');
+    ui.setStatus(this.white ? '<b>白</b>を引いた！あなたが先手' : '黒…相手が先手', '');
     this.later(() => {
       ui.hideFists();
       ui.setBoard(this.white);
       if (this.white) this.yourTurn();
+      else if (this.rook) this.rookSac();
       else this.cpuTurn();
     }, REVEAL_MS);
   }
 
+  /* ---------- 自分の番 ---------- */
   private yourTurn(): void {
     this.phase = 'play';
-    ui.setBadge('あなたの手番');
-    ui.setFrame('live');
-    ui.setStatus('キングをタップして指そう！', 'チェスクロック作動中');
+    this.engineMoved = this.s.engine;
+    ui.setStatus('キングをタップ → 光ったマスへ', this.s.blitz ? `持ち時間 ${formatSec(this.limit)}。急げ！` : 'あなたのクロックが動いています');
     this.turnAt = performance.now();
-    this.autoPlayed = this.s.auto;
-    if (this.s.auto) this.autoMove();
+    this.tickMine();
+    if (this.s.engine) this.engineMove();
   }
 
-  /** オートドパ：キングを選んで指す */
-  private autoMove(): void {
-    this.autoPlayed = true;
+  /** 自分のクロックを進める。ブリッツなら残り時間を減らし、0 で時間切れ。 */
+  private tickMine = (): void => {
+    if (this.phase !== 'play') return;
+    const used = performance.now() - this.turnAt;
+    if (this.s.blitz) {
+      const left = this.limit - used;
+      ui.setClock(fmt(left), '0.00', 'me', left < this.limit * 0.35);
+      if (left <= 0) {
+        this.timeUp();
+        return;
+      }
+    } else {
+      ui.setClock(fmt(used), '0.00', 'me');
+    }
+    this.raf = requestAnimationFrame(this.tickMine);
+  };
+
+  /** エンジン：キングを選んで指す */
+  private engineMove(): void {
+    this.engineMoved = true;
     this.later(() => {
       this.select();
       this.later(() => this.move(), 350);
@@ -138,14 +185,14 @@ export class Game {
     if (this.phase !== 'play') return;
     this.selected = true;
     ui.selectKing(true);
-    ui.setStatus('光ったマスをタップ！');
+    ui.setStatus('光ったマスをタップ！', this.s.blitz ? '時間がない！' : '');
     play('select');
   }
 
   deselect(): void {
     this.selected = false;
     ui.selectKing(false);
-    if (this.phase === 'play') ui.setStatus('キングをタップして指そう！');
+    if (this.phase === 'play') ui.setStatus('キングをタップ → 光ったマスへ', '');
   }
 
   /** 自分のキングを押したとき */
@@ -159,8 +206,8 @@ export class Game {
     }
   }
 
-  /** ↑キー：選んでいなければ選び、選んでいれば指す */
-  keyUp(): void {
+  /** →キー：選んでいなければ選び、選んでいれば指す */
+  keyStep(): void {
     if (this.phase !== 'play') return;
     if (this.selected) this.move();
     else this.select();
@@ -170,33 +217,77 @@ export class Game {
     if (this.phase !== 'play' || !this.selected) return;
     this.lastMoveMs = performance.now() - this.turnAt;
     this.phase = 'anim';
+    cancelAnimationFrame(this.raf);
+    const shown = this.s.blitz ? fmt(this.limit - this.lastMoveMs) : fmt(this.lastMoveMs);
+    ui.setClock(shown, '0.00', null);
     this.deselect();
+    play('press');
     play('move');
     ui.animateCapture(true, () => {
       play('capture');
-      this.win();
+      this.win(false);
     });
   }
 
+  private timeUp(): void {
+    this.phase = 'anim';
+    this.deselect();
+    ui.setClock('0.00', '0.00', null, true);
+    ui.flagFall(true);
+    play('flag');
+    this.lose('time');
+  }
+
+  /* ---------- 相手の番 ---------- */
   private cpuTurn(): void {
     this.phase = 'cpu';
-    ui.setBadge('相手の手番', true);
-    ui.setStatus('相手が考え中…');
+    ui.setStatus('相手が考え中…', '相手のクロックが動いています');
+    const at = performance.now();
+    const tick = (): void => {
+      if (this.phase !== 'cpu') return;
+      ui.setClock(this.s.blitz ? fmt(this.limit) : '0.00', fmt(performance.now() - at), 'opp');
+      this.raf = requestAnimationFrame(tick);
+    };
+    tick();
     this.later(() => {
       this.phase = 'anim';
+      cancelAnimationFrame(this.raf);
+      play('press');
       play('move');
       ui.animateCapture(false, () => {
         play('capture');
-        this.lose();
+        this.lose('mate');
       });
     }, 900 + Math.random() * 900);
   }
 
-  /** 棋譜。先手は必ず白で、白が取るのは常に黒のいる a2。 */
-  private readonly notation = '1. Kxa2#';
-  private lastMoveMs = 0;
+  /** THE ROOOOK!!：黒番でも、まれにルークが身を捨てて助けに来る */
+  private rookSac(): void {
+    this.phase = 'anim';
+    ui.setStatus('相手が考え中…', '');
+    this.later(() => {
+      ui.animateRookSac(
+        () => {
+          play('rook');
+          ui.banner('THE ROOOOK!!', true);
+          ui.vibrate([30, 30, 30, 30, 120]);
+          ui.setStatus('ルークが飛び込んできた!!', 'あなたのルークが身を捨てる…');
+        },
+        () => {
+          play('capture');
+          ui.setStatus('相手のキングが食いついた！', '今だ、取り返せ！');
+        },
+        () => {
+          play('capture');
+          this.win(true);
+        },
+        (n) => n,
+      );
+    }, 600);
+  }
 
-  private win(): void {
+  /* ---------- 結果 ---------- */
+  private win(byRook: boolean): void {
     const s = this.s;
     this.phase = 'over';
     s.streak++;
@@ -204,122 +295,129 @@ export class Game {
     let newSkin = null;
     if (s.streak > s.best) {
       s.best = s.streak;
-      ui.flashBest();
+      ui.flash('stBest');
       newSkin = skinUnlockedAt(s.best);
     }
     const oldTitle = titleOf(s.rating);
-    s.rating = clampRating(s.rating + ratingGain(s.streak));
+    s.rating = clampRating(s.rating + ratingGain(s.streak) * (s.blitz ? 2 : 1) + (byRook ? ROOK_BONUS : 0));
     const newTitle = titleOf(s.rating);
-    // 最速記録（オートで指した手は数えない）
-    let clock = `${formatSec(this.lastMoveMs)}で指した`;
-    let fastestNow = false;
-    if (!this.autoPlayed && (!s.fastest || this.lastMoveMs < s.fastest)) {
-      fastestNow = s.fastest > 0;
-      s.fastest = Math.round(this.lastMoveMs);
-      clock += '（自己ベスト）';
-    } else if (s.fastest) {
-      clock += `（最速 ${formatSec(s.fastest)}）`;
-    }
-    if (this.autoPlayed) clock = 'オートで指した';
-    this.persist();
-    ui.flashRate();
-    ui.setBadge(null);
-    ui.setFrame('win');
-    play('win');
-    ui.popText(ui.pick(WIN_POPS));
-    const r = ui.dom.sqTop.getBoundingClientRect();
-    const colors = s.trueMode ? ['#7ef9ff', '#c17bff', '#fff', '#5effa8'] : ['#ffe600', '#ff2dc8', '#fff', '#00c7ff', '#ff9500', '#34c759'];
-    burst(r.left + r.width / 2, r.top + r.height / 2, s.streak >= FEVER_AT, colors);
-    ui.vibrate(40);
-    ui.setStatus(`<b>${this.notation}</b> まで1手であなたの勝ち`, this.autoPlayed ? ui.pick(WIN_NOTES) : clock);
-    // 大きな知らせは1つだけ出す（重なると読めないため）
-    if (newTitle !== oldTitle) ui.banner(`称号「${newTitle}」!!`);
-    else if (newSkin) ui.banner(`${newSkin.name}の盤 解放!!`);
-    else if (s.streak % FEVER_AT === 0) ui.banner(`${s.streak}連勝 FEVER!!`);
-    else if (fastestNow) ui.banner('最速更新!!');
+    ui.flash('stRate');
 
-    if (s.streak % TRUE_OFFER_EVERY === 0 && !s.unlocked && !this.offerOpen) {
-      this.offerOpen = true;
-      ui.setGo('次の対局へ', false);
-      this.later(() => ui.openDialog(ui.dom.dlgTrue), 700);
-      return;
+    // 最速記録（エンジンの手とルークの勝ちは数えない）
+    let clock = '';
+    let fastestNow = false;
+    if (!byRook && !this.engineMoved) {
+      clock = `${formatSec(this.lastMoveMs)}で指した`;
+      if (!s.fastest || this.lastMoveMs < s.fastest) {
+        fastestNow = s.fastest > 0;
+        s.fastest = Math.round(this.lastMoveMs);
+        clock += '（自己ベスト）';
+      } else {
+        clock += `（最速 ${formatSec(s.fastest)}）`;
+      }
+    } else if (!byRook) {
+      clock = 'エンジンが指した';
     }
-    ui.setGo('次の対局へ', true);
-    this.later(this.start, 1000);
+
+    // トーナメント
+    const cup = s.streak % ROUNDS === 0;
+    let firstCup = false;
+    if (cup) {
+      s.trophies++;
+      if (!s.blitzUnlocked) {
+        s.blitzUnlocked = true;
+        firstCup = true;
+      }
+    }
+    if (byRook) s.rookSacs++;
+
+    this.addLog({
+      moves: byRook ? ROOK_MATE : MATE,
+      win: true,
+      note: byRook ? 'ルーク捨てで逆転' : clock,
+      special: byRook || cup,
+    });
+    this.persist();
+
+    ui.boardWin(cup);
+    play(cup ? 'trophy' : 'win');
+    if (!byRook) ui.popText(ui.pick(WIN_POPS));
+    const r = ui.dom.board.getBoundingClientRect();
+    const colors = cup ? ['#f2d58a', '#d6a84a', '#fff', '#fff6c4'] : ['#f2d58a', '#2ecc71', '#fff', '#d6a84a', '#e23b2e'];
+    burst(r.left + r.width / 2, r.top + r.height / 2, cup || s.streak >= 5, colors);
+    ui.vibrate(40);
+
+    if (byRook) {
+      ui.setStatus(`ルーク捨て!! <b>${ROOK_MATE}</b>　逆転勝ち`, `相手（白）がルークを取った隙に、あなた（黒）が取り返した`);
+    } else {
+      ui.setStatus(`あなた（白）が <b>${MATE}</b>　あなたの勝ち`, clock);
+    }
+
+    // 大きな知らせは1つだけ（重なると読めないため）。ルークはもう出している。
+    if (cup) {
+      ui.renderOpponent(s.streak, true);
+      ui.banner('トーナメント優勝!!');
+      if (firstCup) ui.setStatus(`<b>トーナメント優勝!!</b>`, 'ブリッツが解放された（下のスイッチ）');
+    } else if (!byRook) {
+      if (newTitle !== oldTitle) ui.banner(`称号「${newTitle}」!!`);
+      else if (newSkin) ui.banner(`${newSkin.name}の盤 解放!!`);
+      else if (fastestNow) ui.banner('最速更新!!');
+    }
+
+    ui.setGo('次の<br>対局へ', true);
+    this.later(this.start, cup ? 2000 : byRook ? 1600 : 1000);
   }
 
-  private lose(): void {
+  private lose(kind: 'mate' | 'time'): void {
     const s = this.s;
     this.phase = 'over';
-    ui.setBadge(null);
-    ui.setFrame(null);
     play('lose');
     ui.vibrate([80, 40, 80]);
-
-    if (s.trueMode && s.revive && s.streak > 0) {
-      s.revive = false;
-      this.persist();
-      play('revive');
-      ui.banner('復活!!');
-      ui.setStatus(`<b>復活!!</b> 連勝続行`, `${this.notation} …を、なかったことにしました。`);
-      ui.setGo('次の対局へ', true);
-      this.later(this.start, 1200);
-      return;
-    }
-
     const prev = s.streak;
+    const limit = this.limit;
     s.streak = 0;
     s.losses++;
     s.rating = clampRating(s.rating - ratingLoss);
-    s.revive = true;
+    this.addLog({
+      moves: kind === 'time' ? '時間切れ' : MATE,
+      win: false,
+      note: kind === 'time' ? `持ち時間 ${formatSec(limit)}` : '黒を引いた',
+      special: false,
+    });
     this.persist();
-    ui.setStatus(`${this.notation} まで1手で相手の勝ち`, prev >= FEVER_AT ? `${prev}連勝でストップ…` : ui.pick(LOSE_NOTES));
-    ui.setGo('リベンジする', true);
+    ui.renderOpponent(s.streak);
 
-    if (s.auto) {
-      if (prev >= AUTO_STOP_AT) {
-        s.auto = false;
-        this.persist();
-        ui.setStatus(`オートドパ停止：${prev}連勝で力尽きた…`, `${this.notation} まで1手で相手の勝ち`);
-        return;
-      }
-      this.later(this.start, 1800, false);
-    } else if (s.trueMode) {
-      this.later(this.start, 1800);
+    const stop = prev >= 3 ? `${prev}連勝でストップ…` : ui.pick(LOSE_NOTES);
+    if (kind === 'time') ui.setStatus('時間切れ…あなたの負け', `持ち時間 ${formatSec(limit)} を使い切った。${stop}`);
+    else ui.setStatus(`相手（白）が <b>${MATE}</b>　あなたの負け`, stop);
+    ui.setGo('もう<br>一局', true);
+
+    if (s.engine) {
+      s.engine = false;
+      this.persist();
+      ui.setStatus(`エンジン停止：${prev}連勝で負けた`, kind === 'time' ? '時間切れ' : `相手（白）が ${MATE}`);
     }
   }
 
-  /** 超ドパモードの解放ダイアログの答え */
-  answerTrueOffer(on: boolean): void {
-    ui.closeDialog(ui.dom.dlgTrue);
-    this.offerOpen = false;
-    if (on) {
-      this.s.unlocked = true;
-      this.s.trueMode = true;
-      this.s.revive = true;
-      ui.banner('超ドパモード!!');
-    }
-    this.persist();
-    ui.setGo('次の対局へ', true);
-    this.later(this.start, 900);
-  }
-
-  setAuto(on: boolean): void {
-    this.s.auto = on;
+  /* ---------- 設定 ---------- */
+  setEngine(on: boolean): void {
+    this.s.engine = on;
     this.persist();
     if (!on) return;
     if (this.phase === 'idle' || this.phase === 'over') this.start();
-    else if (this.phase === 'play') this.autoMove();
+    else if (this.phase === 'play') this.engineMove();
+  }
+
+  setBlitz(on: boolean): void {
+    if (!this.s.blitzUnlocked) return;
+    this.s.blitz = on;
+    this.persist();
+    if (this.phase === 'idle' || this.phase === 'over') this.resetClock();
   }
 
   setSkin(id: SkinId): void {
-    if (!skinOk(id, this.s.best)) return;
+    if (!skinUnlocked(id, this.s.best)) return;
     this.s.skin = id;
-    this.persist();
-  }
-
-  setTrueMode(on: boolean): void {
-    this.s.trueMode = on;
     this.persist();
   }
 
@@ -339,11 +437,9 @@ export class Game {
     save(this.s);
     bgmOff();
     this.phase = 'idle';
-    this.offerOpen = false;
     this.selected = false;
     ui.selectKing(false);
-    ui.setOpponent(null);
-    this.showIdle();
     ui.renderStats(this.s);
+    this.showIdle();
   }
 }

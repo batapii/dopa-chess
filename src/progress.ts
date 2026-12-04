@@ -70,3 +70,20 @@ export const skinUnlockedAt = (best: number): Skin | null => SKINS.find((s) => s
 
 /* ---------- チェスクロック ---------- */
 export const formatSec = (ms: number): string => `${(ms / 1000).toFixed(2)}秒`;
+
+/* ---------- トーナメント（7連勝で優勝） ---------- */
+export const ROUNDS = 7;
+/** 次に戦うラウンド（1〜7） */
+export const roundOf = (streak: number): number => (streak % ROUNDS) + 1;
+/** 相手のレート（見た目だけ。連勝が伸びるほど強い） */
+export const opponentRating = (streak: number): number => 800 + streak * 90;
+
+/* ---------- ブリッツ（持ち時間内に指す） ---------- */
+/** 持ち時間（ミリ秒）。連勝が伸びるほど短くなる */
+export const blitzLimit = (streak: number): number => Math.max(700, 2500 - streak * 120);
+
+/* ---------- THE ROOOOK!! ---------- */
+/** 黒を引いたとき、ルークが助けに来る確率 */
+export const ROOK_CHANCE = 0.12;
+/** ルークで勝ったときのレートのおまけ */
+export const ROOK_BONUS = 20;

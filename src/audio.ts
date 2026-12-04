@@ -12,10 +12,8 @@ export interface AudioOptions {
   bgm: () => boolean;
   /** 現在のテンポ（BPM） */
   bpm: () => number;
-  /** FEVER 中など、BGM を賑やかにするか */
-  fever: () => boolean;
-  /** 超ドパモードか（ファンファーレが高くなる） */
-  trueMode: () => boolean;
+  /** トーナメント後半など、BGM を賑やかにするか */
+  hot: () => boolean;
 }
 
 let opt: AudioOptions;
@@ -95,14 +93,34 @@ const sounds = {
     tone(90, t, 0.4, 'sine', 0.6);
   },
   win(t: number) {
-    const k = opt.trueMode() ? 1.5 : 1;
+    const k = 1;
     [523, 659, 784, 1047, 1319, 1568, 2093].forEach((f, i) => tone(f * k, t + 0.05 + i * 0.055, 0.5, 'square', 0.07));
   },
   lose(t: number) {
     [392, 330, 262, 196].forEach((f, i) => tone(f, t + i * 0.14, 0.3, 'sawtooth', 0.08));
   },
-  revive(t: number) {
-    [262, 392, 523, 784, 1047].forEach((f, i) => tone(f, t + i * 0.07, 0.4, 'triangle', 0.14));
+  /** クロックを押す音 */
+  press(t: number) {
+    noise(t, 0.03, 0.35);
+    tone(1800, t, 0.03, 'square', 0.05);
+  },
+  /** THE ROOOOK!!：ドラムロールから金管の和音とシンバル */
+  rook(t: number) {
+    for (let i = 0; i < 10; i++) noise(t + i * 0.035, 0.03, 0.12 + i * 0.02);
+    [196, 247, 294, 392].forEach((f) => tone(f, t + 0.36, 0.9, 'sawtooth', 0.07));
+    noise(t + 0.36, 0.8, 0.35);
+    tone(65, t + 0.36, 0.6, 'sine', 0.6);
+  },
+  /** 時間切れの旗が落ちる音 */
+  flag(t: number) {
+    [880, 880, 880].forEach((f, i) => tone(f, t + i * 0.12, 0.08, 'square', 0.08));
+    tone(220, t + 0.4, 0.5, 'sawtooth', 0.1);
+  },
+  /** トーナメント優勝 */
+  trophy(t: number) {
+    const mel = [523, 659, 784, 1047, 784, 1047, 1319, 1568];
+    mel.forEach((f, i) => tone(f, t + i * 0.09, 0.35, 'square', 0.07));
+    [523, 659, 784, 1047].forEach((f) => tone(f, t + 0.8, 1.2, 'triangle', 0.08));
   },
 };
 
@@ -129,7 +147,7 @@ const PROG: [number, number[]][] = [
 function schedule(): void {
   if (!ac) return;
   const sp = 60 / opt.bpm() / 4;
-  const fever = opt.fever();
+  const fever = opt.hot();
   while (nextTime < ac.currentTime + 1.5) {
     const [root, chord] = PROG[(step >> 4) % 4];
     const s = step % 16;
