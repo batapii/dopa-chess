@@ -333,9 +333,24 @@ export function animateRookSac(onLanded: () => void, onTaken: () => void, done: 
 }
 
 /* ---------- チェスクロック ---------- */
+let lastClock = '';
+let lastState = '';
+let lastClockAt = 0;
+/**
+ * 毎フレーム呼ばれるので、表示が変わるときだけ DOM を書き換える。
+ * 動いている最中の数字は 1 秒に 30 回まで（スマホで軽くするため）。止まったときの数字は必ず出す。
+ */
 export function setClock(me: string, opp: string, active: 'me' | 'opp' | null, danger = false): void {
-  dom.clkMe.textContent = me;
-  dom.clkOpp.textContent = opp;
+  const key = `${me}|${opp}|${active}|${danger}`;
+  if (key === lastClock) return;
+  const state = `${active}|${danger}`;
+  const now = performance.now();
+  if (active !== null && state === lastState && now - lastClockAt < 33) return;
+  lastClock = key;
+  lastState = state;
+  lastClockAt = now;
+  if (dom.clkMe.textContent !== me) dom.clkMe.textContent = me;
+  if (dom.clkOpp.textContent !== opp) dom.clkOpp.textContent = opp;
   dom.faceMe.classList.toggle('active', active === 'me');
   dom.faceOpp.classList.toggle('active', active === 'opp');
   dom.faceMe.classList.toggle('danger', danger);
